@@ -126,8 +126,8 @@ jobs:
           if git ls-files | grep -Ei 'cookie|secret|\.env$' | grep -v '\.gitignore'; then
             echo "::error::仓库里出现疑似密钥文件"; exit 1
           fi
-          # 不能残留本机绝对路径
-          if git grep -nI -E '/Users/bilibili|C:\\\\Users\\\\[A-Za-z]' -- . ':!*.md' ':!*.json'; then
+          # 不能残留本机绝对路径（排除 .github：本文件里就写了这个模式串，会自匹配）
+          if git grep -nI -E '/Users/bilibili|C:\\\\Users\\\\' -- . ':!.github' ':!*.md' ':!*.json'; then
             echo "::error::代码里残留本机绝对路径"; exit 1
           fi
           echo "OK: 无密钥、无本机路径"
