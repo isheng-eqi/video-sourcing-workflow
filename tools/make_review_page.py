@@ -352,17 +352,23 @@ render();
 
 
 def media_block(bv, start, end, clip_rel, poster_rel, label=""):
+    # 注意：不要在 f-string 的表达式部分用反斜杠——Python 3.9–3.11 会报
+    # SyntaxError: f-string expression part cannot include a backslash
+    # （PEP 701 到 3.12 才放开）。这里全部用字符串拼接。
     e = html.escape
+    head = ('<div class="altbox">' + e(label) + "</div>") if label else ""
     if clip_rel:
-        head = f'<div class="altbox">{e(label)}</div>' if label else ""
-        return (head + f'<video controls preload="metadata" playsinline'
-                f'{" poster=\"" + e(poster_rel) + "\"" if poster_rel else ""}>'
-                f'<source src="{e(clip_rel)}" type="video/mp4">你的浏览器不支持内嵌播放，'
-                f'<a href="{e(clip_rel)}">点这里直接打开</a></video>')
+        poster_attr = (' poster="' + e(poster_rel) + '"') if poster_rel else ""
+        return (head
+                + '<video controls preload="metadata" playsinline' + poster_attr + '>'
+                + '<source src="' + e(clip_rel) + '" type="video/mp4">'
+                + '你的浏览器不支持内嵌播放，<a href="' + e(clip_rel) + '">点这里直接打开</a>'
+                + '</video>')
     if bv:
-        head = f'<div class="altbox">{e(label)}</div>' if label else ""
-        return (head + f'<iframe src="//player.bilibili.com/player.html?bvid={e(bv)}'
-                f'&t={int(float(start or 0))}&autoplay=0" allowfullscreen></iframe>')
+        t = int(float(start or 0))
+        return (head
+                + '<iframe src="//player.bilibili.com/player.html?bvid=' + e(bv)
+                + '&t=' + str(t) + '&autoplay=0" allowfullscreen></iframe>')
     return ""
 
 
