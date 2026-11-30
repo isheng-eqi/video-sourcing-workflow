@@ -107,7 +107,7 @@ requirements.txt                shotmatch 的 Python 依赖
 
 ## 环境要求
 
-- Python 3.9+
+- Python 3.10+（代码语法兼容到 3.9；CI 在 3.10 / 3.11 / 3.13 上验证）
 - **搜索和导出这两个核心脚本是纯标准库，不需要装任何 pip 包**
 - ffmpeg：`setup.sh` / `setup.ps1` 会自动装到仓库内（`.venv` + `bin/ffmpeg.path`），不动系统。
   已经有 ffmpeg 的话脚本会直接复用。也支持 `QT_FFMPEG` 手动指定。

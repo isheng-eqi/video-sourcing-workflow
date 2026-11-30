@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        py: ['3.9', '3.11', '3.13']
+        py: ['3.10', '3.11', '3.13']
     env:
       PYTHONIOENCODING: utf-8
       PYTHONUTF8: "1"
@@ -31,6 +31,27 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.py }}
+      - name: 旧版本语法红线（不依赖具体解释器）
+        run: |
+          python - <<'PY'
+          import ast, pathlib, re, sys
+          root = pathlib.Path('.')
+          files = [p for p in root.rglob('*.py') if '.venv' not in str(p)]
+          bad = []
+          for p in files:
+              for i, line in enumerate(p.read_text(encoding='utf-8').splitlines(), 1):
+                  # PEP 701：f-string 表达式里出现反斜杠，3.12 之前直接语法错误
+                  if re.search(r'f["\']', line) and re.search(r'\{[^}]*\\[^}]*\}', line):
+                      bad.append(f'{p}:{i} f-string 表达式含反斜杠')
+              try:
+                  ast.parse(p.read_text(encoding='utf-8'), filename=str(p), feature_version=(3, 9))
+              except SyntaxError as e:
+                  bad.append(f'{p}:{e.lineno} 不符合 3.9 语法: {e.msg}')
+          if bad:
+              print('\n'.join(bad)); sys.exit(1)
+          print(f'OK: {len(files)} 个脚本通过 3.9 语法与 f-string 检查')
+          PY
+
       - name: 编译全部脚本
         run: python -m compileall -q tools setup.py
       - name: 导入与 --help 冒烟
@@ -177,7 +198,7 @@ jobs:
           }
           JSON
           python tools/make_review_page.py --cands "$T/out/cands.json" \
-                 --clips "$T/clips" --out "$T/out/review.html" --title "CI 审核页测试" 2>&1
+                 --clips "$T/out/clips" --out "$T/out/review.html" --title "CI 审核页测试" 2>&1
           H="$T/out/review.html"
           test -s "$H" || { echo "::error::没有生成 review.html"; exit 1; }
           for pat in '<video' '复制审核结果' 'data-v="pass"' 'class="checks"' '<details>' '需要你拍板'; do
