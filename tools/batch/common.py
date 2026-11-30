@@ -9,14 +9,29 @@ B1 = f'{ROOT}/{BATCH}'
 # 有自带解释器就用它，否则退回当前解释器
 PY = os.environ.get('QT_PY') or (f'{ROOT}/.venv312/bin/python'
                                  if os.path.exists(f'{ROOT}/.venv312/bin/python') else sys.executable)
-# ffmpeg：QT_FFMPEG → bin/ffmpeg → imageio-ffmpeg 自带 → PATH
+# ffmpeg 解析顺序：
+#   1) QT_FFMPEG 环境变量
+#   2) bin/ffmpeg.path —— setup.sh / setup.ps1 写下的真实路径（跨平台，避开软链）
+#   3) bin/ffmpeg.exe 或 bin/ffmpeg
+#   4) imageio-ffmpeg 自带
+#   5) PATH 里的 ffmpeg
 def _resolve_ffmpeg():
     env = os.environ.get('QT_FFMPEG')
     if env:
         return env
-    bundled = f'{ROOT}/bin/ffmpeg'
-    if os.path.exists(bundled):
-        return bundled
+    ptr = os.path.join(ROOT, 'bin', 'ffmpeg.path')
+    if os.path.isfile(ptr):
+        try:
+            with open(ptr, encoding='utf-8') as f:
+                p = f.read().strip()
+            if p and os.path.exists(p):
+                return p
+        except Exception:
+            pass
+    for name in ('ffmpeg.exe', 'ffmpeg'):
+        bundled = os.path.join(ROOT, 'bin', name)
+        if os.path.exists(bundled):
+            return bundled
     try:
         import imageio_ffmpeg
         exe = imageio_ffmpeg.get_ffmpeg_exe()
@@ -40,9 +55,10 @@ def require_ffmpeg():
     if not ok:
         raise SystemExit(
             f'找不到 ffmpeg（当前解析为 {FF}）。装一个即可，任选其一：\n'
-            f'  1) pip install imageio-ffmpeg   # 脚本会自动用它的二进制\n'
-            f'  2) brew install ffmpeg          # 装到 PATH 里\n'
-            f'  3) 把 ffmpeg 放到 {ROOT}/bin/ffmpeg，或用 QT_FFMPEG 指定路径')
+            f'  1) 跑一次 bash setup.sh  或  powershell -ExecutionPolicy Bypass -File setup.ps1\n'
+            f'  2) pip install imageio-ffmpeg   # 脚本会自动用它的二进制\n'
+            f'  3) brew install ffmpeg  /  winget install Gyan.FFmpeg\n'
+            f'  4) 用 QT_FFMPEG 指定 ffmpeg 路径')
     return FF
 OCR = os.environ.get('QT_OCR') or f'{ROOT}/bin/ocr'
 # cookie 只在 batch1 存一份，其它批次复用（不复制密钥文件）

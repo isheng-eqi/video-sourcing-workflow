@@ -9,8 +9,10 @@ cookies*.txt
 __pycache__/
 *.pyc
 
-# setup.sh 在本机生成的 ffmpeg 软链
+# setup.sh / setup.ps1 在本机生成的 ffmpeg 软链或路径文件
 bin/ffmpeg
+bin/ffmpeg.exe
+bin/ffmpeg.path
 
 # 运行产物
 .tmp/*

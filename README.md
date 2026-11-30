@@ -8,26 +8,47 @@
 
 ## 最快开始：把链接丢给 agent
 
-在干净的 DSH 里，把本仓库链接发给 agent 就行，**不需要装任何插件**：
+在干净的 DSH 里，把本仓库链接发给 agent 就行，**不需要装任何插件**。
+
+**macOS / Linux：**
 
 ```bash
 git clone https://github.com/isheng-eqi/video-sourcing-workflow.git
 cd video-sourcing-workflow && bash setup.sh
 ```
 
-`setup.sh` 会把 Python、ffmpeg、目录全部摆好（ffmpeg 只装在仓库内的 `.venv`，不动系统），
+**Windows（PowerShell）：**
+
+```powershell
+git clone https://github.com/isheng-eqi/video-sourcing-workflow.git
+cd video-sourcing-workflow
+powershell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+三个 setup 文件里，真正的逻辑只有一份：`setup.py`。`setup.sh` / `setup.ps1` 只是帮你挑一个
+能用的 Python 解释器去跑它，所以两个平台的行为必然一致。
+
+`setup` 会把 Python、ffmpeg、目录全部摆好（ffmpeg 只装在仓库内的 `.venv`，不动系统），
 幂等、可重跑，成功时打印「全部就绪」。之后 agent 按 `AGENTS.md` → `RUNBOOK.md` 走。
 
-没有 `git` 就用 tarball：
-
-```bash
-curl -L https://github.com/isheng-eqi/video-sourcing-workflow/archive/refs/heads/main.tar.gz \
-  | tar xz && cd video-sourcing-workflow-main && bash setup.sh
-```
+没有 `git` 也行：macOS/Linux 下 tarball（`curl -L .../archive/refs/heads/main.tar.gz | tar xz`），
+Windows 直接在仓库页 Code → Download ZIP，解压后进目录跑 setup。
 
 **为什么不需要用户做任何配置**：搜索支持匿名请求（实测可用，不强制 cookie），
 ffmpeg 由脚本自动装到仓库内，所有产出写进仓库的 `out/`。唯一需要用户输入的
 就是开工前那 4 个问题（词条范围、筛选标准、目标数量、输出规格）。
+
+### 平台支持
+
+| 平台 | 入口 | 说明 |
+|---|---|---|
+| macOS | `bash setup.sh` | ✅ 已完整实测（arm64 / Python 3.15） |
+| Linux | `bash setup.sh` | 同一份 `setup.py`，未单独实测 |
+| Windows 10/11 | `setup.ps1` | 同一份 `setup.py`；Windows 专属分支（`.venv\Scripts`、`ffmpeg.exe`、无软链）已用模拟验证，未在真实 Windows 上实测 |
+
+Windows 上三处特别处理：软链需要管理员权限 → 改用 `bin/ffmpeg.path` 记录真实路径；
+没有 `python3` 命令 → `setup.ps1` 依次尝试 `python` / `py -3` / `python3`；
+控制台默认非 UTF-8 → 脚本内统一把 stdout/stderr 改成 utf-8，避免中文报错。
 
 ## 先看这里：两种跑法，选一个
 
@@ -46,7 +67,8 @@ ffmpeg 由脚本自动装到仓库内，所有产出写进仓库的 `out/`。唯
 ```
 AGENTS.md                       agent 拿到链接后的第一份指引
 RUNBOOK.md                      无插件运行手册（不依赖任何插件，默认路径）
-setup.sh                        环境自举：Python / ffmpeg / 目录，跑一次就好
+setup.py                        环境自举的全部逻辑（跨平台只有这一份）
+setup.sh / setup.ps1            挑解释器去跑 setup.py 的薄启动器
 workflows/video-sourcing.json   工作流图（需要 workflow-lite 类插件才能加载）
 docs/workflow_migration_guide.md 迁移指南：怎么装、怎么配、常见问题
 tools/search.py                 B 站搜索召回（支持匿名，cookie 可选）
@@ -79,7 +101,7 @@ requirements.txt                shotmatch 的 Python 依赖
 
 - Python 3.9+
 - **搜索和导出这两个核心脚本是纯标准库，不需要装任何 pip 包**
-- ffmpeg：`bash setup.sh` 会自动装到仓库内（`.venv` + `bin/ffmpeg` 软链），不动系统。
+- ffmpeg：`setup.sh` / `setup.ps1` 会自动装到仓库内（`.venv` + `bin/ffmpeg.path`），不动系统。
   已经有 ffmpeg 的话脚本会直接复用。也支持 `QT_FFMPEG` 手动指定。
 - 只有 `shotmatch/` 需要 `pip install -r requirements.txt`（torch / opencv 体积较大，
   不做视频指纹匹配就别装）
@@ -93,7 +115,7 @@ requirements.txt                shotmatch 的 Python 依赖
 | `QT_ROOT` | 工作区根目录 | 脚本所在仓库根目录 |
 | `QT_COOKIE` | B 站 cookie（Netscape 格式） | `$QT_ROOT/batch1/secrets/bili_cookies.txt` |
 | `QT_BATCH` | 当前批次目录名 | `batch1` |
-| `QT_FFMPEG` | ffmpeg 路径 | `$QT_ROOT/bin/ffmpeg`，不存在则用 PATH 里的 `ffmpeg` |
+| `QT_FFMPEG` | ffmpeg 路径 | 依次找 `bin/ffmpeg.path` → `bin/ffmpeg(.exe)` → imageio-ffmpeg → PATH |
 | `QT_PY` | 子进程用的 Python | `$QT_ROOT/.venv312/bin/python`，不存在则用当前解释器 |
 
 ### 准备 B 站 cookie（可选）

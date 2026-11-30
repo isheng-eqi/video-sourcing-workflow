@@ -8,24 +8,38 @@
 
 ## 第 1 步：装环境
 
+先判断是什么系统，**两条命令不一样**。
+
+**macOS / Linux：**
+
 ```bash
 git clone https://github.com/isheng-eqi/video-sourcing-workflow.git
 cd video-sourcing-workflow
 bash setup.sh
 ```
 
-没有 `git` 的话：
+**Windows（PowerShell）：**
 
-```bash
-curl -L https://github.com/isheng-eqi/video-sourcing-workflow/archive/refs/heads/main.tar.gz \
-  | tar xz && cd video-sourcing-workflow-main
-bash setup.sh
+```powershell
+git clone https://github.com/isheng-eqi/video-sourcing-workflow.git
+cd video-sourcing-workflow
+powershell -ExecutionPolicy Bypass -File setup.ps1
 ```
 
-`setup.sh` 会自己把 Python、ffmpeg、目录都摆好（ffmpeg 只装在仓库内的 `.venv`，不动系统），
+Windows 上必须带 `-ExecutionPolicy Bypass`，否则默认策略会拒绝运行脚本。
+
+**没有 `git` 的话**，下 tarball 解开也一样：macOS/Linux 用 `curl -L <仓库>/archive/refs/heads/main.tar.gz | tar xz`，
+Windows 在浏览器里打开仓库页 → Code → Download ZIP，解压后进目录跑 setup。
+
+三个 setup 文件里逻辑只有一份：`setup.py`，`setup.sh` / `setup.ps1` 只是挑解释器去跑它。
+它会自己把 Python、ffmpeg、目录都摆好（ffmpeg 只装在仓库内的 `.venv`，不动系统），
 最后打印「全部就绪」。它是幂等的，失败就重跑。
 
-**判据**：`setup.sh` 退出码 0。非 0 时把它的输出原样告诉用户，不要自己乱试。
+**判据**：退出码 0。非 0 时把它的输出原样告诉用户，不要自己乱试。
+
+> Windows 上注意：`bin/ffmpeg` 是个软链，Windows 建不了，所以 `setup.ps1` 会把真实路径写进
+> `bin/ffmpeg.path`，脚本自己会读它。**不要**让用户去手动跑 `bin/ffmpeg`。
+> Python 命令在 Windows 上通常是 `python` 或 `py -3`，不是 `python3`。
 
 ## 第 2 步：读 RUNBOOK.md，按它执行
 
@@ -61,7 +75,9 @@ RUNBOOK 第一节就是这 4 个问题。**问完再动手**，尤其是筛选�
 
 | 情况 | 怎么办 |
 |---|---|
-| `setup.sh` 说 pip 装 imageio-ffmpeg 失败 | 告诉用户手动装 ffmpeg（`brew install ffmpeg` 或系统包管理器），然后重跑 setup.sh |
+| setup 说 pip 装 imageio-ffmpeg 失败 | 让用户手动装 ffmpeg：macOS `brew install ffmpeg`，Windows `winget install Gyan.FFmpeg`，然后重跑 setup |
+| Windows 上 `setup.ps1` 被拦 | 确认用了 `powershell -ExecutionPolicy Bypass -File setup.ps1` |
+| Windows 上 `python3` 找不到 | 用 `python` 或 `py -3`；setup.ps1 自己会找，后续命令照它选的用 |
 | 联网自检没过（搜索返回 0 条） | 可能是风控或平台接口变动。先退避重试；仍不行就告诉用户，不要硬刷 |
 | 搜索量大后被拒 | 让用户按 README 导出 cookie 放进 `batch1/secrets/bili_cookies.txt`，脚本会自动用 |
 | 用户想要更多/更少 | 改的是他的目标数量和筛选标准，不是流程 |

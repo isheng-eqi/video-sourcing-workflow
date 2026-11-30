@@ -15,6 +15,13 @@
   $PY tools/batch/export_prores.py --probe <文件>     # 只做合规检查
 """
 import argparse, json, os, re, subprocess, sys
+
+# Windows 控制台默认可能不是 UTF-8，打印中文会炸；统一改成 utf-8 输出
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding='utf-8')
+    except Exception:
+        pass
 sys.path.insert(0, os.path.dirname(__file__))
 from common import FF, require_ffmpeg
 

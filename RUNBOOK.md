@@ -15,14 +15,26 @@
 
 ## 开工前：把环境摆对
 
-**只做一件事**：在仓库目录里跑一次
+**只做一件事**：在仓库目录里跑一次环境自举。
+
+macOS / Linux：
 
 ```bash
 bash setup.sh
 ```
 
+Windows（PowerShell）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+三个 setup 文件里逻辑只有一份 `setup.py`，`setup.sh` / `setup.ps1` 只是挑解释器去跑它。
 它会检查 Python、把 ffmpeg 装到仓库内、建好 `.tmp/` `out/` 目录，并做一次联网自检。
 看到「全部就绪」就可以往下走了。失败就按它打印的提示处理，然后重跑。
+
+> Windows 补充：命令里的 `python3` 一律换成 `python` 或 `py -3`。
+> ffmpeg 的真实路径记在 `bin/ffmpeg.path`，脚本自己会读，不用手动调 `bin/ffmpeg`。
 
 两条注意：
 

@@ -7,6 +7,13 @@
 只读接口；遇到风控（code!=0 或 HTTP 412）记日志并停止该查询，不重试轰炸。
 """
 import argparse, http.cookiejar, json, os, re, sys, time, urllib.parse, urllib.request, hashlib
+
+# Windows 控制台默认可能不是 UTF-8，打印中文会炸；统一改成 utf-8 输出
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding='utf-8')
+    except Exception:
+        pass
 from functools import reduce
 
 # 工作区根目录：默认取本文件上两级目录，可用环境变量 QT_ROOT 覆盖
