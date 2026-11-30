@@ -156,6 +156,8 @@ def main():
     if not all((a.src, a.start is not None, a.dur, a.out)):
         print('需要 --src --start --dur --out'); return
     tmp = a.out if a.out.endswith('.mov') else a.out + '.mov'
+    # 输出目录不存在就建出来，别让调用方先手动 mkdir
+    os.makedirs(os.path.dirname(os.path.abspath(tmp)), exist_ok=True)
     res = export(a.src, a.start, a.dur, tmp, tonemap=a.tonemap, afade=a.afade)
     if not res['ok']:
         print('导出失败', res['err']); return

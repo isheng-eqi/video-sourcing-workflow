@@ -83,6 +83,9 @@ def main():
     op = opener()
     key = wbi_key(op)
     n = 0
+    # --out 的父目录不存在就建出来，别让调用方先手动 mkdir
+    outdir = os.path.dirname(os.path.abspath(a.out))
+    os.makedirs(outdir, exist_ok=True)
     with open(a.out, 'a', encoding='utf-8') as f:
         for page in range(1, a.pages + 1):
             qs = sign({'search_type': 'video', 'keyword': a.query, 'page': page, 'order': a.order}, key)
