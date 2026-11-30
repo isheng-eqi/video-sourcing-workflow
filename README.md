@@ -6,10 +6,23 @@
 最初用于从 B 站找影视类的表演/奇观片段，标准是「视觉奇观 + 现代制作 + 主体是表演者 +
 不需背景知识」。换词条时主要改**筛选标准**，流程本身不用动。
 
+## 先看这里：两种跑法，选一个
+
+**画布上跑需要额外装一个工作流插件。** 没装的话，那份 JSON 放进去不会有任何组件读取它。
+
+| 你的 DSH 里有工作流插件 | 用什么 | 怎么开始 |
+|---|---|---|
+| **有**（工作流中心能看到图） | `workflows/video-sourcing.json` | 装 JSON → 画布上点执行 |
+| **没有**（只有 DSH 本体） | **`RUNBOOK.md`** | 让 agent 读 `RUNBOOK.md`，按步骤做 |
+
+不确定就选 `RUNBOOK.md`：它不依赖任何插件，把 6 个步骤、产出格式、判定条件和循环规则
+全写在一份文件里，DSH 本体就能照着跑。两份内容等价。
+
 ## 仓库结构
 
 ```
-workflows/video-sourcing.json   工作流本体（DSH workflow-lite 的图，6 步 + 1 个循环）
+RUNBOOK.md                      无插件运行手册（不依赖任何插件，首选）
+workflows/video-sourcing.json   工作流图（需要 workflow-lite 类插件才能加载）
 docs/workflow_migration_guide.md 迁移指南：怎么装、怎么配、常见问题
 tools/search.py                 B 站搜索召回（走 wbi 签名接口）
 tools/batch/export_prores.py    ProRes 422 HQ 导出 + 合规检查
@@ -90,15 +103,17 @@ python tools/batch/export_prores.py --src 原片.mp4 --start 2048 --dur 31 --out
 python tools/batch/export_prores.py --probe 输出.mov
 ```
 
-## 装进 DSH
+## 装进 DSH（有工作流插件的情况）
+
+**前置条件：你的 DSH 里已经装了能读 `~/.dsh/workflow-lite/` 的工作流插件。** 没有这个插件，
+下面这步做完画布上什么都不会出现——那种情况请直接用 `RUNBOOK.md`，跳过本节。
 
 ```bash
 mkdir -p ~/.dsh/workflow-lite/workflows
 cp workflows/video-sourcing.json ~/.dsh/workflow-lite/workflows/
 ```
 
-放进去就能在工作流中心看到 `video-sourcing`，**不用重启**。
-本仓库只含图，不含 workflow-lite 插件本身。
+放进去就能在工作流中心看到 `video-sourcing`，**不用重启**。本仓库只含图，不含插件本身。
 
 ### ⚠️ 一定要在克隆下来的目录里启动 DSH
 
@@ -106,6 +121,8 @@ cp workflows/video-sourcing.json ~/.dsh/workflow-lite/workflows/
 **DSH 的工作区**。在别的工作区里打开 DSH，跑到「批量召回」就会找不到 `tools/search.py`。
 
 正确做法：先 `cd video-sourcing-workflow`，再从这个目录启动 DSH（或把 DSH 工作区设成它）。
+
+这条对 `RUNBOOK.md` 同样成立——它里面写的也是相对路径。
 
 ## 需要知道的几个点
 
