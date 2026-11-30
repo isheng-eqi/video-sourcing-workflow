@@ -556,7 +556,9 @@ def main():
         f"本地预览片段 {n_clip}/{len(items)} 条",
     ] if x)
 
-    key = "review:" + os.path.abspath(a.out)
+    # localStorage 的键用「批次目录/文件名」这种相对标识，不写绝对路径：
+    # 页面搬走或发给别人时不会带出本机路径，且同一批次的键保持稳定。
+    key = "review:" + os.path.basename(outdir) + "/" + os.path.basename(a.out)
     page = (PAGE.replace("__TITLE__", html.escape(a.title))
                 .replace("__SUBTITLE__", sub)
                 .replace("__TOTAL__", str(len(items)))
