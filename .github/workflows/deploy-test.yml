@@ -1,0 +1,143 @@
+name: deploy-test
+
+# 目的：在真实干净环境里验证「agent 只凭链接就能一键部署」。
+# 三个 runner 各跑一遍完整流程：克隆 → setup → 找 ffmpeg → 真实导出 → 联网搜索。
+# macOS / Windows 是本项目的两个目标平台，ubuntu 作为 Linux 回归。
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            setup: bash setup.sh
+          - os: macos-latest
+            setup: bash setup.sh
+          - os: windows-latest
+            # Windows 必须带 -ExecutionPolicy Bypass，否则默认策略拒绝执行
+            setup: powershell -ExecutionPolicy Bypass -File setup.ps1
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - name: 取得仓库副本（等同于 agent 的克隆）
+        uses: actions/checkout@v4
+        with:
+          path: repo
+
+      - name: 准备 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 环境基线（干净机器应当没有 ffmpeg）
+        working-directory: repo
+        run: |
+          set +e
+          echo "os: $RUNNER_OS"
+          echo "python: $(python --version 2>&1)"
+          echo "系统 ffmpeg: $(command -v ffmpeg || echo '无')"
+          echo "bin/ 是否已存在: $([ -d bin ] && echo yes || echo no)"
+
+      - name: 一键部署（文档里的那条命令）
+        working-directory: repo
+        run: |
+          set -o pipefail
+          ${{ matrix.setup }} 2>&1 | tee setup.log
+          rc=${PIPESTATUS[0]}
+          echo "setup 退出码: $rc"
+          if [ "$rc" -ne 0 ]; then echo "::error::setup 失败"; exit 1; fi
+          if ! grep -q "全部就绪" setup.log; then
+            echo "::error::setup 没有打印「全部就绪」"
+            exit 1
+          fi
+
+      - name: 校验 ffmpeg 可解析
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          python -c "
+          import sys; sys.path.insert(0,'tools/batch')
+          import common, os
+          print('FF =', common.FF)
+          assert common.FF, 'FF 为空'
+          assert os.path.exists(common.FF) or __import__('shutil').which(common.FF), 'ffmpeg 不可达: '+str(common.FF)
+          print('OK: ffmpeg 可解析')
+          "
+          # bin/ffmpeg.path 应存在（跨平台记录真实路径的方式）
+          test -f bin/ffmpeg.path && echo "OK: bin/ffmpeg.path 已写入" || echo "::warning::没有 bin/ffmpeg.path（可能直接用了 PATH 里的 ffmpeg）"
+
+      - name: 真实导出（ProRes + 合规检查）
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          FF="$(python -c "import sys;sys.path.insert(0,'tools/batch');import common;print(common.FF)")"
+          OUT="$(mktemp -d)"
+          "$FF" -v error -y -f lavfi -i testsrc2=size=1280x720:rate=24:duration=4 \
+                     -f lavfi -i sine=frequency=440:duration=4 \
+                     -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$OUT/src.mp4"
+          python tools/batch/export_prores.py --src "$OUT/src.mp4" --start 0 --dur 3 \
+                 --out out/videos/ci-test.mov 2>&1 | tee export.log
+          grep -q "合规检查: PASS" export.log || { echo "::error::导出未通过合规检查"; exit 1; }
+          test -s out/videos/ci-test.mov || { echo "::error::输出文件不存在"; exit 1; }
+          echo "OK: 导出通过"
+
+      - name: 联网搜索（匿名，软检查）
+        working-directory: repo
+        run: |
+          set +e
+          python tools/search.py --track CI --query "冰雪奇缘 Let It Go" --pages 1 \
+                 --out out/batch_ci/raw.jsonl 2>&1 | tail -3
+          n=$(wc -l < out/batch_ci/raw.jsonl 2>/dev/null | tr -d ' ')
+          echo "召回条数: ${n:-0}"
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "OK: 匿名搜索可用"
+            python -c "
+          import json
+          r=[json.loads(l) for l in open('out/batch_ci/raw.jsonl',encoding='utf-8')][0]
+          need={'bvid','title','author','duration_s','play','pubdate','tag','typename','track','query'}
+          miss=need-set(r)
+          assert not miss, f'缺少字段: {miss}'
+          print('OK: 结果字段完整')
+          "
+          else
+            # 云机房 IP 可能被平台风控，不作为失败条件，但要在日志里显眼
+            echo "::warning::联网搜索返回 0 条（可能是云 IP 被风控），跳过该检查"
+          fi
+
+      - name: 仓库卫生检查
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          # 不能有密钥
+          if git ls-files | grep -Ei 'cookie|secret|\.env$' | grep -v '\.gitignore'; then
+            echo "::error::仓库里出现疑似密钥文件"; exit 1
+          fi
+          # 不能残留本机绝对路径
+          if git grep -nI -E '/Users/bilibili|C:\\\\Users\\\\[A-Za-z]' -- . ':!*.md' ':!*.json'; then
+            echo "::error::代码里残留本机绝对路径"; exit 1
+          fi
+          echo "OK: 无密钥、无本机路径"
+
+      - name: 失败时上传日志
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ matrix.os }}
+          path: |
+            repo/setup.log
+            repo/export.log
+          if-no-files-found: ignore
