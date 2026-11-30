@@ -136,7 +136,16 @@ jobs:
           if git grep -nI -E '/Users/bilibili|C:\\\\Users\\\\[a-z0-9._-]+\\\\' -- . ':!.github' ':!*.md' ':!*.json'; then
             echo "::error::代码里残留本机绝对路径"; exit 1
           fi
-          echo "OK: 无密钥、无本机路径"
+          # 文档里写的部署命令必须真的存在，且与实际入口一致
+          for doc in README.md AGENTS.md RUNBOOK.md; do
+            grep -q 'bash setup.sh' "$doc" || { echo "::error::$doc 缺少 bash setup.sh"; exit 1; }
+          done
+          grep -q 'powershell -ExecutionPolicy Bypass -File setup.ps1' AGENTS.md \
+            || { echo "::error::AGENTS.md 缺少 Windows 部署命令"; exit 1; }
+          for f in setup.sh setup.ps1 setup.py; do
+            test -f "$f" || { echo "::error::缺少 $f"; exit 1; }
+          done
+          echo "OK: 无密钥、无本机路径、文档命令一致"
 
       - name: 失败时上传日志
         if: failure()
