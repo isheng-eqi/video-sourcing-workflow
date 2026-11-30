@@ -186,14 +186,20 @@ jobs:
         if: runner.os == 'Windows'
         shell: powershell
         run: |
+          # NOTE: keep this block pure ASCII. GitHub writes the step to a .ps1
+          # file without a BOM, and Windows PowerShell 5.1 parses that as ANSI,
+          # so any non-ASCII character here breaks the whole script.
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory -Force -Path w | Out-Null
           Set-Location w
           Invoke-WebRequest -Uri "https://github.com/isheng-eqi/video-sourcing-workflow/archive/refs/heads/main.zip" -OutFile main.zip
           Expand-Archive -Path main.zip -DestinationPath . -Force
-          Write-Host "解压得到：$((Get-ChildItem).Name -join ', ')"
+          Write-Host ("extracted: " + ((Get-ChildItem).Name -join ', '))
           Set-Location video-sourcing-workflow-main
           powershell -ExecutionPolicy Bypass -File setup.ps1 2>&1 | Tee-Object -FilePath ..\setup.log
-          if ($LASTEXITCODE -ne 0) { throw "setup.ps1 退出码 $LASTEXITCODE" }
-          if (-not (Select-String -Path ..\setup.log -Pattern "全部就绪" -Quiet)) { throw "setup 未打印全部就绪" }
-          if (-not (Test-Path tools/search.py)) { throw "文件缺失" }
+          if ($LASTEXITCODE -ne 0) { throw "setup.ps1 exited with $LASTEXITCODE" }
+          # Verify by artifacts, not by Chinese console output (console encoding is unreliable on Windows)
+          foreach ($p in @('tools/search.py', 'bin/ffmpeg.path', 'out', '.tmp')) {
+              if (-not (Test-Path $p)) { throw "$p missing after setup" }
+          }
+          Write-Host "OK: zip deployment path works"
