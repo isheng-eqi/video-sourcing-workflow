@@ -97,10 +97,10 @@
       },
       "data": {
         "label": "人工审核",
-        "description": "复核候选片段，标记合格的",
+        "description": "产出可点击的人工审核页，由用户拍板",
         "icon": "review",
         "color": "amber",
-        "prompt": "**目标**：对本批次召回的候选视频进行人工审核，按筛选标准识别合格片段。\n\n**任务**：\n1. 读取本批次召回结果和筛选标准\n2. 逐个查看候选视频（使用 preview_times 快速定位关键片段）\n3. 对每个候选，按筛选标准评估：\n   - 是否符合「视觉奇观」「现代制作」「主体表演」等标准中的各项\n   - 记录符合/不符合的具体理由\n   - 对合格的，精确定位片段时间窗口（起止时间点）\n4. 生成本批次的审核报告\n\n**审核方式**：\n- 生成一份审核清单，列出每个候选的关键帧或预览链接\n- 对每个候选给出初步评级（S/A/B/C/不合格）和理由\n- 把这份清单展示给用户，等待用户确认或调整\n- 用户确认后，将合格的片段加入累积清单\n\n**完成标准**：\n- 生成本批次审核报告（Markdown 格式）\n- 至少有 2-5 个候选通过审核（若全部不合格，说明原因）\n- 更新累积的合格片段清单\n- 更新状态文件中的审核统计\n\n**注意**：\n- 标准要严格一致，参照筛选标准的每一条逐项核对\n- 对边缘情况（似乎符合但某一项略差），标注出来供后续判定\n- 记录每个合格片段的精确时间窗口（误差 ≤ 1秒）"
+        "prompt": "**目标**：对本批次候选做审核，产出一张**用户能直接打开、边看片边做决定的人工审核页**。用户在页面上审完，再按他的决定写合格清单。\n\n**最重要的一条**：用户是看页面做决定的，他看不懂文字清单和表格。所有要他拍板的事（口径问题、\n二选一的窗口、边缘候选）都放进审核页——问题写成一句大白话，旁边直接放对应的视频，让他看片选。\n**不要在回复或对话里用列表、表格、选择题去问他。**\n\n**任务**：\n\n1. 读本批次 `results.json` 和筛选标准，逐个看候选（用 preview_times 快速定位），\n   按标准逐条评估：符合 / 不符合的具体理由；拟合格的给出精确窗口（误差 ≤ 1 秒）；给建议评级（S/A/B/C）；\n   边缘情况单独标出并给备选窗口。\n\n2. 给拟合格、边缘、备选窗口各切一段预览片段到 `batch_<N>/review_cut/`：\n   - 从已下载的预览源切，H.264 yuv420p、短边 ≤ 720、AAC、`-movflags +faststart`，时长等于拟定窗口\n   - 文件名必须是 `{BV号}_{起始秒取整}.mp4`（例 `BV14h411e7vu_22.mp4`），审核页靠这个规则匹配\n   - 切不出来的候选也要留在清单里，页面会用 B 站内嵌播放器兜底\n   - 下载的临时文件放 `.tmp/review_batch<N>/`，不要放进产出目录\n\n3. 写 `batch_<N>/review_cands.json`（富结构，审核页按它渲染）：\n   ```\n   {\"entry\":\"<词条>\", \"standard_note\":\"<审核口径一句话>\",\n    \"questions\":[\"<要用户拍板的问题，一句大白话>\", ...],\n    \"candidates\":[{\"clip_id\",\"bv_id\",\"title\",\"start\",\"end\",\"rating\",\"why\",\n                   \"checks\":[{\"k\":\"视觉奇观\",\"v\":\"✓|△|✗\",\"why\":\"...\"}, ...],\n                   \"risks\":[\"插帧\",\"黑边\",...],\n                   \"alt\":[{\"start\",\"end\",\"label\"}]}, ...],\n    \"rejected\":[{\"bv_id\",\"title\",\"reason\"}, ...]}\n   ```\n   `rejected` 是本节不合格的候选，折叠显示，用户想查原因时能展开。\n\n4. **生成审核页并打开**：\n   ```\n   python tools/make_review_page.py \\\n     --cands batch_<N>/review_cands.json \\\n     --clips batch_<N>/review_cut \\\n     --out   batch_<N>/review.html \\\n     --title \"batch_<N> 审核 · <词条>\" --open\n   ```\n\n5. **打开后不要写 `qualified.json`，也不要更新 `state.json`。**\n   回复里只给：审核页绝对路径、已在浏览器打开、拟合格几条。然后结束这一轮，等用户审完。\n   页面上“复制审核结果”得到的是 `[{bv_id,start,end,decision,rating,note}]`。\n\n6. 用户把审核结果交回来后（粘贴的 JSON，或口头答复）：\n   - `decision=pass` 的写进 `qualified.json`（只追加），**评级和窗口以用户的为准**\n   - `decision=reject` 的写进 `batch_<N>/dropped.json`\n   - 用户没表态的按「待定」处理，不写进 `qualified.json`，在回复里点出来\n   - `review.md` 改成终稿（开头写明用户的决定），更新 `state.json` 的审核统计\n\n**完成标准**：\n- `review.html` 能在浏览器直接打开，每张卡的视频都能播（逐个核对 `review_cut/` 里文件存在、时长对）\n- 已用 `--open` 打开给用户，并停下来等他\n- 用户审完后 `qualified.json` / `dropped.json` / `state.json` 按他的决定更新完毕\n\n**注意**：\n- 标准要严格一致，参照筛选标准逐条核对\n- 你可以在 `why` 里写判断和建议评级，**但最终通过与否由用户在页面上点**"
       }
     },
     {
@@ -115,7 +115,7 @@
           {
             "kind": "file",
             "value": "batch_{batch_num}/review.md",
-            "note": "结构：\n§1 本批审核统计（合格数/候选数）\n§2 合格片段表格：BV号 | 时间窗口 | 评级 | 理由 | 备注\n§3 不合格原因汇总（按原因分类统计）\n≤ 100 行。"
+            "note": "审核报告（存档用，不给用户看）。结构：\n§1 本批审核统计（候选数 / 拟合格数 / 已切片段数 / 等用户决定）\n§2 候选表格：clip_id | BV号 | 时间窗口 | 建议评级 | 逐条标准核对 | 一句话理由\n§3 不合格原因归类\n§4 用户决定（审完后补：通过几条、否决几条、待定几条，以用户为准）\n≤ 120 行。"
           }
         ]
       }
@@ -401,6 +401,42 @@
           }
         ]
       }
+    },
+    {
+      "id": "res-审核页",
+      "type": "wfResource",
+      "position": {
+        "x": 860,
+        "y": 490
+      },
+      "data": {
+        "label": "审核页",
+        "description": "每批的人工审核页、它播放的预览片段、以及渲染它的候选数据",
+        "items": [
+          {
+            "kind": "file",
+            "value": "batch_{batch_num}/review.html",
+            "note": "本批人工审核页（产出，每批整份重写）。由 tools/make_review_page.py 生成，不要手写；样式和脚本内联，不引外部资源，双击就能在浏览器打开；视频用相对路径 review_cut/<文件名>。\n结构固定：\n① 顶部：词条、审核口径（≤ 2 行）、本批统计（候选数 / 拟合格数 / 各评级数）、需要用户拍板的问题（编号列出）。\n② 拟合格与边缘候选，每条一张卡：可播放的拟定窗口；片名；BV 号 + B 站原页链接（带 ?t=起点秒）；时间窗口；建议评级；逐条 ✓ / △ / ✗ 理由；风险标记（插帧、硬字幕、黑边、有效分辨率、年代）；有备选窗口时再放一个播放器。用户操作：通过 / 不通过 / 待定、评级下拉、备注框。拟合格在前、边缘在后，组内按评级排。\n③ 不合格（默认折叠）：每条一行——缩略图、BV 链接、片名、一句原因。\n④ 底部「复制审核结果」：把每张卡的选择生成 [{bv_id,start,end,decision,rating,note}] 复制到剪贴板，同时显示在文本框里供手动复制。\n不写：抽帧过程、命令、长段分析（在 review.md）。"
+          },
+          {
+            "kind": "folder",
+            "value": "batch_{batch_num}/review_cut/",
+            "note": "审核页播放的预览片段（产出，每批重写）。每个拟合格、边缘和备选窗口一个文件，命名 <bv_id>_<起点秒取整>.mp4；H.264 yuv420p、短边 ≤ 720、AAC、-movflags +faststart；时长等于拟定窗口（≤ 45 秒）。从已下载的预览源切出，只给审核页用，不是交付件。"
+          },
+          {
+            "kind": "file",
+            "value": "batch_{batch_num}/review_cands.json",
+            "note": "审核页的数据源（产出，每批整份重写）。富对象：entry（词条）/ standard_note（审核口径一句话）/ questions（要用户拍板的问题数组）/ candidates（clip_id,bv_id,title,start,end,rating,why,checks[{k,v,why}],risks[],alt[{start,end,label}]）/ rejected（bv_id,title,reason）。也接受平铺数组。≤ 100 条候选。"
+          }
+        ],
+        "view": {
+          "item": 0,
+          "width": 448,
+          "height": 256,
+          "adapt": false,
+          "look": "card"
+        }
+      }
     }
   ],
   "edges": [
@@ -532,26 +568,6 @@
       "target": "review",
       "sourceHandle": null,
       "targetHandle": null
-    },
-    {
-      "id": "review->res-合格片段",
-      "source": "review",
-      "target": "res-合格片段",
-      "sourceHandle": null,
-      "targetHandle": null,
-      "data": {
-        "update": true
-      }
-    },
-    {
-      "id": "review->res-状态追踪",
-      "source": "review",
-      "target": "res-状态追踪",
-      "sourceHandle": null,
-      "targetHandle": null,
-      "data": {
-        "update": true
-      }
     },
     {
       "id": "review->judge",
@@ -697,6 +713,33 @@
       "target": "finalize",
       "sourceHandle": null,
       "targetHandle": null
+    },
+    {
+      "id": "review->res-审核页",
+      "source": "review",
+      "target": "res-审核页",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "review->res-合格片段",
+      "source": "review",
+      "target": "res-合格片段",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "review->res-状态追踪",
+      "source": "review",
+      "target": "res-状态追踪",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
     }
   ],
   "viewport": {

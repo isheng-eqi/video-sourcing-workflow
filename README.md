@@ -79,6 +79,7 @@ setup.sh / setup.ps1            挑解释器去跑 setup.py 的薄启动器
 workflows/video-sourcing.json   工作流图（需要 workflow-lite 类插件才能加载）
 docs/workflow_migration_guide.md 迁移指南：怎么装、怎么配、常见问题
 tools/search.py                 B 站搜索召回（支持匿名，cookie 可选）
+tools/make_review_page.py       人工审核页：把候选片段变成可播放、可点决定的网页
 tools/batch/export_prores.py    ProRes 422 HQ 导出 + 合规检查
 tools/batch/common.py           上面两个脚本共用的路径与工具配置
 shotmatch/                      视频指纹匹配（PyAV + OpenCV + torch，可选）
@@ -96,7 +97,7 @@ requirements.txt                shotmatch 的 Python 依赖
 | 步骤 | 做什么 | 产出 |
 |---|---|---|
 | 批量召回 | 按词条搜索，收集候选（建议每批 50–200） | `batch_N/results.json` |
-| 人工审核 | 按筛选标准逐条核对，标记合格并定时间窗 | `batch_N/review.md`，累积进 `qualified.json` |
+| 人工审核 | 逐条核对并**产出可播放的审核页**，用户亲自看完点通过/不通过 | `batch_N/review.html`（交付物）、`review_cut/`、累积进 `qualified.json` |
 | 判定进度 | 评估是否达标/是否边际递减 | `decision_N.md`，给出 pass / fail |
 | 优化处理 | 重定位窗口、处理字幕水印、记录源信息 | `processed/manifest.json` |
 | 导出验证 | 转码并按规格自检（黑场、音画同步、编码） | `videos/`、`export_report.md` |

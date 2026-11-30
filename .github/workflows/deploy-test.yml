@@ -122,6 +122,46 @@ jobs:
             echo "::warning::联网搜索返回 0 条（可能是云 IP 被风控），跳过该检查"
           fi
 
+      - name: 人工审核页能生成
+        working-directory: repo
+        run: |
+          set -euo pipefail
+          FF="$(python -c "import sys;sys.path.insert(0,'tools/batch');import common;print(common.FF)")"
+          T="$(mktemp -d)"
+          mkdir -p "$T/out/clips"
+          "$FF" -v error -y -f lavfi -i testsrc2=size=960x540:rate=24:duration=6 \
+                     -f lavfi -i sine=frequency=440:duration=6 \
+                     -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$T/out/clips/BVtest0001_0.mp4"
+          cat > "$T/out/cands.json" <<'JSON'
+          {
+            "entry": "CI 测试词条",
+            "standard_note": "CI 只验证页面能生成",
+            "questions": ["这条算不算合格？"],
+            "candidates": [
+              {"clip_id":"ci-1","bv_id":"BVtest0001","title":"CI 候选","start":0,"end":5,
+               "rating":"A","why":"测试用",
+               "checks":[{"k":"视觉奇观","v":"✓","why":"测试"},{"k":"主体居中","v":"△","why":"测试"}],
+               "risks":["测试标记"],
+               "alt":[{"start":1,"end":4,"label":"备选窗口"}]}
+            ],
+            "rejected": [{"bv_id":"BVtest0002","title":"被否决的","reason":"测试原因"}]
+          }
+          JSON
+          python tools/make_review_page.py --cands "$T/out/cands.json" \
+                 --clips "$T/clips" --out "$T/out/review.html" --title "CI 审核页测试" 2>&1
+          H="$T/out/review.html"
+          test -s "$H" || { echo "::error::没有生成 review.html"; exit 1; }
+          for pat in '<video' '复制审核结果' 'data-v="pass"' 'class="checks"' '<details>' '需要你拍板'; do
+            grep -q -- "$pat" "$H" || { echo "::error::审核页缺少 $pat"; exit 1; }
+          done
+          # 模板占位符必须全部被替换
+          if grep -qE '__[A-Z_]+__' "$H"; then
+            echo "::error::审核页里有未替换的占位符"; exit 1
+          fi
+          # 视频必须用相对路径（换机器也能双击打开）
+          grep -q 'src="clips/BVtest0001_0.mp4"' "$H" || { echo "::error::视频路径不是相对路径"; exit 1; }
+          echo "OK: 审核页生成正常（含视频/按钮/标准核对/折叠区/拍板问题）"
+
       - name: 仓库卫生检查
         working-directory: repo
         run: |

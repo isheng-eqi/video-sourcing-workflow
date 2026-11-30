@@ -137,31 +137,74 @@ python tools/search.py --track A --query "关键词" --pages 2 --out out/batch_1
 
 ---
 
-### 步骤 2 · 人工审核
+### 步骤 2 · 人工审核（产出审核页，用户亲自看）
 
-**做**：逐条对照第 2 问的标准核对候选，标出合格的，给出精确时间窗。
+**这一步的交付物是一张网页，不是一份清单。** 用户看不懂 BV 号、时间点、评级表格——
+他要看画面才能判断「这段到底行不行」。只交 `review.md` 等于这一步没做。
 
-- 对每个候选记录**符合/不符合的具体理由**，不要只写「不符合」
-- 合格的给出时间窗，误差 ≤ 1 秒
-- 边缘情况（某项略差）单独标注，别硬塞进合格
-- **把审核清单摆给用户确认再往下走**——这是整条流程里唯一必须人拍板的环节
+**最重要的一条**：所有要用户拍板的事（口径问题、二选一的窗口、边缘候选）都放进审核页，
+问题写成一句大白话，旁边直接放对应视频。**不要在对话里用列表、表格、选择题去问他。**
 
-如果这一批一条都没过：写清原因，不要为了让流程往前走而放宽标准。
+**做**：
 
-**产出**：`out/batch_<N>/review.md`（本批统计 / 合格片段表 / 不合格原因归类），
-并把新合格的追加进 `out/qualified.json`（**只追加，不改旧项**）。
+1. 逐条对照第 2 问的标准核对候选，给精确时间窗（误差 ≤ 1 秒）和建议评级（S/A/B/C）。
+   边缘情况单独标出，并给备选窗口。
+2. 给拟合格、边缘、备选窗口各切一段预览片段到 `out/batch_<N>/review_cut/`：
+   - 从已下载的预览源切，H.264、短边 ≤ 720、带音频、`-movflags +faststart`
+   - **文件名必须是 `{BV号}_{起始秒取整}.mp4`**（例 `BV14h411e7vu_22.mp4`），
+     审核页靠这个规则把视频和候选对上
+   - 下载的临时文件放 `.tmp/review_batch<N>/`
+3. 写 `out/batch_<N>/review_cands.json`：
+
+```json
+{
+  "entry": "特效：速度类-速度变快",
+  "standard_note": "R2-11 四条同时成立：视觉奇观 / 现代制作 / 主体居中 / 不需背景知识",
+  "questions": ["2014 年算不算「2015 前后」？"],
+  "candidates": [
+    {"clip_id": "speed-up-001", "bv_id": "BV14h411e7vu", "title": "…",
+     "start": 22.60, "end": 56.03, "rating": "S", "why": "一句话人话理由",
+     "checks": [{"k": "视觉奇观", "v": "✓", "why": "冻结爆炸+暖橙火光"},
+                {"k": "主体居中", "v": "△", "why": "开头 11s 居中，后段群像"}],
+     "risks": ["29.4fps 为 24p 重复帧"],
+     "alt": [{"start": 22, "end": 52, "label": "备选：收窄到强奇观段"}]}
+  ],
+  "rejected": [{"bv_id": "BV1ah411Q7xR", "title": "…", "reason": "全程右上水印"}]
+}
+```
+
+4. 生成审核页并打开：
+
+```bash
+python tools/make_review_page.py \
+  --cands out/batch_<N>/review_cands.json \
+  --clips out/batch_<N>/review_cut \
+  --out   out/batch_<N>/review.html \
+  --title "batch_<N> 审核 · <词条>" --open
+```
+
+5. **打开后停下来等用户。** 把审核页的绝对路径给他，告诉他：
+   逐条播放 → 点「通过 / 不通过 / 待定」→ 可以调评级、写备注 → 点「复制审核结果」。
+
+**用户审完、把结果交回来之后**才继续：
+
+- `decision=pass` → 追加进 `out/qualified.json`，**评级和窗口以用户的为准**
+- `decision=reject` → 写进 `out/batch_<N>/dropped.json`
+- 没表态的按待定处理，不写进 `qualified.json`，在回复里点出来
+- `review.md` 改成终稿（开头写明用户的决定），更新 `out/state.json`
 
 `qualified.json` 每项：
 
 ```json
 [
-  {"clip_id": "BV1xx_c1", "entry": "冰雪奇缘 Let It Go", "bv_id": "BV1xx",
-   "title": "…", "time_window": {"start": 176, "end": 205, "duration": 29},
-   "rating": "A", "review_note": "黑裙化冰晶裙，主体居中", "batch_num": 1}
+  {"clip_id": "speed-up-001", "entry": "特效：速度类-速度变快", "bv_id": "BV14h411e7vu",
+   "title": "…", "time_window": {"start": 22.60, "end": 56.03, "duration": 33.43},
+   "rating": "S", "review_note": "…", "batch_num": 1}
 ]
 ```
 
-**顺手更新** `out/state.json`。
+**产出**：`review.html`（交付物）、`review_cut/`、`review_cands.json`、
+`review.md`（存档用，不给用户看）。
 
 ---
 
