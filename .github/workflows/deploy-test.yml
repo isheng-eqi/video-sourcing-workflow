@@ -147,3 +147,53 @@ jobs:
             repo/setup.log
             repo/export.log
           if-no-files-found: ignore
+
+  # ---------------------------------------------------------------------------
+  # 归档包路径：用户机器上可能根本没有 git（Windows 尤甚），
+  # AGENTS.md 里承诺了「下 ZIP 解开也一样」。这个 job 验证那条路也能跑通。
+  # ---------------------------------------------------------------------------
+  tarball:
+    name: 无 git 部署 / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
+    steps:
+      - name: 准备 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 下载归档包（Linux：tarball + tar）
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p w && cd w
+          curl -sSL "https://github.com/isheng-eqi/video-sourcing-workflow/archive/refs/heads/main.tar.gz" \
+            | tar xz
+          echo "解压得到：$(ls)"
+          cd video-sourcing-workflow-main
+          bash setup.sh 2>&1 | tee ../setup.log
+          grep -q "全部就绪" ../setup.log || { echo "::error::tarball 路径 setup 未就绪"; exit 1; }
+          test -s tools/search.py || { echo "::error::文件缺失"; exit 1; }
+
+      - name: 下载归档包（Windows：ZIP + Expand-Archive）
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path w | Out-Null
+          Set-Location w
+          Invoke-WebRequest -Uri "https://github.com/isheng-eqi/video-sourcing-workflow/archive/refs/heads/main.zip" -OutFile main.zip
+          Expand-Archive -Path main.zip -DestinationPath . -Force
+          Write-Host "解压得到：$((Get-ChildItem).Name -join ', ')"
+          Set-Location video-sourcing-workflow-main
+          powershell -ExecutionPolicy Bypass -File setup.ps1 2>&1 | Tee-Object -FilePath ..\setup.log
+          if ($LASTEXITCODE -ne 0) { throw "setup.ps1 退出码 $LASTEXITCODE" }
+          if (-not (Select-String -Path ..\setup.log -Pattern "全部就绪" -Quiet)) { throw "setup 未打印全部就绪" }
+          if (-not (Test-Path tools/search.py)) { throw "文件缺失" }

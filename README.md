@@ -1,5 +1,7 @@
 # video-sourcing
 
+[![deploy-test](https://github.com/isheng-eqi/video-sourcing-workflow/actions/workflows/deploy-test.yml/badge.svg)](https://github.com/isheng-eqi/video-sourcing-workflow/actions/workflows/deploy-test.yml)
+
 一套在 DSH（DeepSeek Harness）里跑的**视频素材采集工作流**：给定一批词条，从视频平台
 批量搜索、按统一标准筛选、重定位片段窗口、按规格导出，并产出完整的交付文档。
 
@@ -42,9 +44,14 @@ ffmpeg 由脚本自动装到仓库内，所有产出写进仓库的 `out/`。唯
 
 | 平台 | 入口 | 说明 |
 |---|---|---|
-| macOS | `bash setup.sh` | ✅ 已完整实测（arm64 / Python 3.15） |
-| Linux | `bash setup.sh` | 同一份 `setup.py`，未单独实测 |
-| Windows 10/11 | `setup.ps1` | 同一份 `setup.py`；Windows 专属分支（`.venv\Scripts`、`ffmpeg.exe`、无软链）已用模拟验证，未在真实 Windows 上实测 |
+| macOS | `bash setup.sh` | ✅ CI 每次推送在 `macos-latest` 真机验证 |
+| Linux | `bash setup.sh` | ✅ CI 在 `ubuntu-latest` 验证 |
+| Windows 10/11 | `setup.ps1` | ✅ CI 在 `windows-latest` 真机验证 |
+
+验证内容：干净机器（无 ffmpeg）→ setup 装好平台对应 ffmpeg → 解析成功 → **真实 ProRes 导出并通过合规检查** → 匿名搜索返回 20 条且字段完整 → 无密钥无本机路径。
+另有「无 git 部署」job，验证下载 ZIP/tarball 解压后 `setup` 同样可用的路径。
+
+徽章是绿的即表示三平台最新提交都通过了。
 
 Windows 上三处特别处理：软链需要管理员权限 → 改用 `bin/ffmpeg.path` 记录真实路径；
 没有 `python3` 命令 → `setup.ps1` 依次尝试 `python` / `py -3` / `python3`；
