@@ -6,6 +6,29 @@
 最初用于从 B 站找影视类的表演/奇观片段，标准是「视觉奇观 + 现代制作 + 主体是表演者 +
 不需背景知识」。换词条时主要改**筛选标准**，流程本身不用动。
 
+## 最快开始：把链接丢给 agent
+
+在干净的 DSH 里，把本仓库链接发给 agent 就行，**不需要装任何插件**：
+
+```bash
+git clone https://github.com/isheng-eqi/video-sourcing-workflow.git
+cd video-sourcing-workflow && bash setup.sh
+```
+
+`setup.sh` 会把 Python、ffmpeg、目录全部摆好（ffmpeg 只装在仓库内的 `.venv`，不动系统），
+幂等、可重跑，成功时打印「全部就绪」。之后 agent 按 `AGENTS.md` → `RUNBOOK.md` 走。
+
+没有 `git` 就用 tarball：
+
+```bash
+curl -L https://github.com/isheng-eqi/video-sourcing-workflow/archive/refs/heads/main.tar.gz \
+  | tar xz && cd video-sourcing-workflow-main && bash setup.sh
+```
+
+**为什么不需要用户做任何配置**：搜索支持匿名请求（实测可用，不强制 cookie），
+ffmpeg 由脚本自动装到仓库内，所有产出写进仓库的 `out/`。唯一需要用户输入的
+就是开工前那 4 个问题（词条范围、筛选标准、目标数量、输出规格）。
+
 ## 先看这里：两种跑法，选一个
 
 **画布上跑需要额外装一个工作流插件。** 没装的话，那份 JSON 放进去不会有任何组件读取它。
@@ -13,7 +36,7 @@
 | 你的 DSH 里有工作流插件 | 用什么 | 怎么开始 |
 |---|---|---|
 | **有**（工作流中心能看到图） | `workflows/video-sourcing.json` | 装 JSON → 画布上点执行 |
-| **没有**（只有 DSH 本体） | **`RUNBOOK.md`** | 让 agent 读 `RUNBOOK.md`，按步骤做 |
+| **没有**（只有 DSH 本体，默认情况） | **`RUNBOOK.md`** | 让 agent 读 `RUNBOOK.md`，按步骤做 |
 
 不确定就选 `RUNBOOK.md`：它不依赖任何插件，把 6 个步骤、产出格式、判定条件和循环规则
 全写在一份文件里，DSH 本体就能照着跑。两份内容等价。
@@ -21,13 +44,15 @@
 ## 仓库结构
 
 ```
-RUNBOOK.md                      无插件运行手册（不依赖任何插件，首选）
+AGENTS.md                       agent 拿到链接后的第一份指引
+RUNBOOK.md                      无插件运行手册（不依赖任何插件，默认路径）
+setup.sh                        环境自举：Python / ffmpeg / 目录，跑一次就好
 workflows/video-sourcing.json   工作流图（需要 workflow-lite 类插件才能加载）
 docs/workflow_migration_guide.md 迁移指南：怎么装、怎么配、常见问题
-tools/search.py                 B 站搜索召回（走 wbi 签名接口）
+tools/search.py                 B 站搜索召回（支持匿名，cookie 可选）
 tools/batch/export_prores.py    ProRes 422 HQ 导出 + 合规检查
 tools/batch/common.py           上面两个脚本共用的路径与工具配置
-shotmatch/                      视频指纹匹配（PyAV + OpenCV + torch）
+shotmatch/                      视频指纹匹配（PyAV + OpenCV + torch，可选）
 requirements.txt                shotmatch 的 Python 依赖
 ```
 
@@ -54,10 +79,8 @@ requirements.txt                shotmatch 的 Python 依赖
 
 - Python 3.9+
 - **搜索和导出这两个核心脚本是纯标准库，不需要装任何 pip 包**
-- 导出需要 ffmpeg，按下面任一方式提供即可（脚本会自动找）：
-  1. `pip install imageio-ffmpeg`（推荐，会自动使用它自带的二进制）
-  2. `brew install ffmpeg`
-  3. 把 ffmpeg 放到 `bin/ffmpeg`，或用 `QT_FFMPEG` 指定路径
+- ffmpeg：`bash setup.sh` 会自动装到仓库内（`.venv` + `bin/ffmpeg` 软链），不动系统。
+  已经有 ffmpeg 的话脚本会直接复用。也支持 `QT_FFMPEG` 手动指定。
 - 只有 `shotmatch/` 需要 `pip install -r requirements.txt`（torch / opencv 体积较大，
   不做视频指纹匹配就别装）
 
@@ -73,9 +96,12 @@ requirements.txt                shotmatch 的 Python 依赖
 | `QT_FFMPEG` | ffmpeg 路径 | `$QT_ROOT/bin/ffmpeg`，不存在则用 PATH 里的 `ffmpeg` |
 | `QT_PY` | 子进程用的 Python | `$QT_ROOT/.venv312/bin/python`，不存在则用当前解释器 |
 
-### 准备 B 站 cookie
+### 准备 B 站 cookie（可选）
 
-`tools/search.py` 需要一份登录态 cookie 才能调搜索接口。用 yt-dlp 从浏览器导出一次即可：
+**跑基本流程不需要 cookie** —— `tools/search.py` 支持匿名请求，实测可用。
+只有在量大撞风控、想要更高配额时才需要导一份登录态：
+
+用 yt-dlp 从浏览器导出一次即可：
 
 ```bash
 mkdir -p batch1/secrets

@@ -9,10 +9,14 @@ cookies*.txt
 __pycache__/
 *.pyc
 
+# setup.sh 在本机生成的 ffmpeg 软链
+bin/ffmpeg
+
 # 运行产物
 .tmp/*
 !.tmp/.gitkeep
 .workflow-lite/
+out/
 videos/
 *.mov
 *.mp4

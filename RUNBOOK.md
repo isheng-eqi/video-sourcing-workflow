@@ -15,10 +15,22 @@
 
 ## 开工前：把环境摆对
 
-1. **在仓库目录里启动 DSH。** 下面的步骤用的是相对路径 `tools/`、`shotmatch/`、`out/`，
+**只做一件事**：在仓库目录里跑一次
+
+```bash
+bash setup.sh
+```
+
+它会检查 Python、把 ffmpeg 装到仓库内、建好 `.tmp/` `out/` 目录，并做一次联网自检。
+看到「全部就绪」就可以往下走了。失败就按它打印的提示处理，然后重跑。
+
+两条注意：
+
+1. **在这个仓库目录里启动 DSH。** 下面的步骤用的是相对路径 `tools/`、`out/`，
    它们相对的是 **DSH 的工作区**。在别的工作区打开会找不到脚本。
-2. **ffmpeg 可用**：`pip install imageio-ffmpeg`（脚本会自动用）或 `brew install ffmpeg`。
-3. **B 站 cookie**：见 README「准备 B 站 cookie」，导到 `batch1/secrets/bili_cookies.txt`。
+2. **不需要配 cookie。** 搜索支持匿名请求，`setup.sh` 的联网自检已经验证过。
+   只有量大撞风控、想要更高配额时，才按 README 导一份到 `batch1/secrets/bili_cookies.txt`
+   （脚本发现有 cookie 会自动用）。
 
 ## 开工前：先问用户这四个问题
 

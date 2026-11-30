@@ -22,18 +22,20 @@ MIXIN = [46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5,
 
 
 def opener():
-    if not os.path.exists(CK):
-        sys.exit(
-            f'找不到 B 站 cookie：{CK}\n'
-            f'先在浏览器里登录过 B 站，然后导出一次登录态：\n'
-            f'  mkdir -p "{os.path.dirname(CK)}"\n'
-            f'  python -m yt_dlp --cookies-from-browser edge --cookies "{CK}" \\\n'
-            f'    --skip-download --no-warnings "https://www.bilibili.com/video/BV1GJ411x7h7"\n'
-            f'（edge 换成你实际登录 B 站的浏览器：chrome / firefox / safari）\n'
-            f'已经有 cookie 文件的话，用环境变量 QT_COOKIE 指过去。')
-    cj = http.cookiejar.MozillaCookieJar(CK)
-    cj.load(ignore_discard=True, ignore_expires=True)
-    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    """有 cookie 就用 cookie（配额更宽），没有就用匿名。
+
+    匿名也能搜索：nav 接口虽然返回未登录，但照样给出 wbi_img，用来签名即可。
+    只是量大时更容易撞风控，需要更高配额再按 README 导 cookie。
+    """
+    if os.path.exists(CK):
+        cj = http.cookiejar.MozillaCookieJar(CK)
+        cj.load(ignore_discard=True, ignore_expires=True)
+        op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+    else:
+        op = urllib.request.build_opener()
+        print(f'[提示] 没用 cookie（{CK} 不存在），本次匿名请求。'
+              f'量大会更容易被风控，需要更高配额请按 README 导出 cookie。',
+              file=sys.stderr)
     op.addheaders = [('User-Agent', UA), ('Referer', 'https://www.bilibili.com/')]
     return op
 
