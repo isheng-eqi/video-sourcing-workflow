@@ -39,11 +39,14 @@ requirements.txt                shotmatch 的 Python 依赖
 
 ## 环境要求
 
-- Python 3.12
-- `ffmpeg` / `ffprobe`（`export_prores.py` 依赖）
-- Python 依赖：`pip install -r requirements.txt`
-
-`shotmatch` 的 `torch` / `opencv-python-headless` 体积较大，只跑搜索和导出的话可以跳过。
+- Python 3.9+
+- **搜索和导出这两个核心脚本是纯标准库，不需要装任何 pip 包**
+- 导出需要 ffmpeg，按下面任一方式提供即可（脚本会自动找）：
+  1. `pip install imageio-ffmpeg`（推荐，会自动使用它自带的二进制）
+  2. `brew install ffmpeg`
+  3. 把 ffmpeg 放到 `bin/ffmpeg`，或用 `QT_FFMPEG` 指定路径
+- 只有 `shotmatch/` 需要 `pip install -r requirements.txt`（torch / opencv 体积较大，
+  不做视频指纹匹配就别装）
 
 ## 配置
 
@@ -94,7 +97,15 @@ mkdir -p ~/.dsh/workflow-lite/workflows
 cp workflows/video-sourcing.json ~/.dsh/workflow-lite/workflows/
 ```
 
-重启 DSH 后在工作流中心能看到 `video-sourcing`。本仓库只含图，不含 workflow-lite 插件本身。
+放进去就能在工作流中心看到 `video-sourcing`，**不用重启**。
+本仓库只含图，不含 workflow-lite 插件本身。
+
+### ⚠️ 一定要在克隆下来的目录里启动 DSH
+
+图里「工具目录」资源写的是相对路径 `tools/`、`shotmatch/`、`.tmp/`，它们相对的是
+**DSH 的工作区**。在别的工作区里打开 DSH，跑到「批量召回」就会找不到 `tools/search.py`。
+
+正确做法：先 `cd video-sourcing-workflow`，再从这个目录启动 DSH（或把 DSH 工作区设成它）。
 
 ## 需要知道的几个点
 

@@ -9,9 +9,41 @@ B1 = f'{ROOT}/{BATCH}'
 # 有自带解释器就用它，否则退回当前解释器
 PY = os.environ.get('QT_PY') or (f'{ROOT}/.venv312/bin/python'
                                  if os.path.exists(f'{ROOT}/.venv312/bin/python') else sys.executable)
-# ffmpeg：优先 bin/ffmpeg，其次 PATH 里的 ffmpeg
-FF = os.environ.get('QT_FFMPEG') or (f'{ROOT}/bin/ffmpeg'
-                                     if os.path.exists(f'{ROOT}/bin/ffmpeg') else 'ffmpeg')
+# ffmpeg：QT_FFMPEG → bin/ffmpeg → imageio-ffmpeg 自带 → PATH
+def _resolve_ffmpeg():
+    env = os.environ.get('QT_FFMPEG')
+    if env:
+        return env
+    bundled = f'{ROOT}/bin/ffmpeg'
+    if os.path.exists(bundled):
+        return bundled
+    try:
+        import imageio_ffmpeg
+        exe = imageio_ffmpeg.get_ffmpeg_exe()
+        if exe and os.path.exists(exe):
+            return exe
+    except Exception:
+        pass
+    return 'ffmpeg'
+
+
+FF = _resolve_ffmpeg()
+
+
+def require_ffmpeg():
+    """确认 ffmpeg 真的能跑，不行就给一句人话，而不是抛 FileNotFoundError。"""
+    import shutil
+    if os.path.isabs(FF):
+        ok = os.path.exists(FF)
+    else:
+        ok = shutil.which(FF) is not None
+    if not ok:
+        raise SystemExit(
+            f'找不到 ffmpeg（当前解析为 {FF}）。装一个即可，任选其一：\n'
+            f'  1) pip install imageio-ffmpeg   # 脚本会自动用它的二进制\n'
+            f'  2) brew install ffmpeg          # 装到 PATH 里\n'
+            f'  3) 把 ffmpeg 放到 {ROOT}/bin/ffmpeg，或用 QT_FFMPEG 指定路径')
+    return FF
 OCR = os.environ.get('QT_OCR') or f'{ROOT}/bin/ocr'
 # cookie 只在 batch1 存一份，其它批次复用（不复制密钥文件）
 CK = os.environ.get('QT_COOKIE') or f'{ROOT}/batch1/secrets/bili_cookies.txt'

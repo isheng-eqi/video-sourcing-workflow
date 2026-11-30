@@ -10,7 +10,8 @@ __pycache__/
 *.pyc
 
 # 运行产物
-.tmp/
+.tmp/*
+!.tmp/.gitkeep
 .workflow-lite/
 videos/
 *.mov

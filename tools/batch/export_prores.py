@@ -16,7 +16,7 @@
 """
 import argparse, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(__file__))
-from common import FF
+from common import FF, require_ffmpeg
 
 PROBE = FF.replace('ffmpeg', 'ffprobe') if 'ffmpeg' in FF else 'ffprobe'
 
@@ -145,6 +145,7 @@ def main():
     ap.add_argument('--tonemap', action='store_true')
     ap.add_argument('--probe')
     a = ap.parse_args()
+    require_ffmpeg()
     if a.probe:
         r = check(a.probe)
         print(json.dumps({k: v for k, v in r.items() if k in

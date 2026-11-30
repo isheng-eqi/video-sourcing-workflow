@@ -37,7 +37,10 @@ mkdir -p ~/.dsh/workflow-lite/workflows
 cp workflows/video-sourcing.json ~/.dsh/workflow-lite/workflows/
 ```
 
-然后重启 DSH，在工作流中心就能看到 `video-sourcing`。
+放进去就能在工作流中心看到 `video-sourcing`，不用重启。
+
+**注意工作区**：图里工具路径是相对工作区的 `tools/`、`shotmatch/`、`.tmp/`。
+要先把 DSH 的工作区设成你克隆下来的仓库目录，否则「批量召回」会找不到 `tools/search.py`。
 
 前提是本机已安装提供 workflow-lite 的插件（本仓库只含图，不含插件本身）。
 如果工作流中心里看不到，先确认插件已启用，再确认 JSON 落在上面这个目录。
@@ -115,7 +118,8 @@ H.264, 1920×1080, 30fps, yuv420p, aac 192k
 - `tools/search.py`：搜索工具
 - `tools/batch/`：批处理脚本
 - `shotmatch/`：视频匹配和处理工具
-- `ffmpeg`：视频转码（系统需安装）
+- `ffmpeg`：视频转码。`pip install imageio-ffmpeg` 就会被自动使用，或 `brew install ffmpeg`
+  （搜索和导出脚本本身是纯标准库，不需要装其他 pip 包）
 
 如果工具路径不同，可以在工作流中修改「工具目录」资源节点。
 
