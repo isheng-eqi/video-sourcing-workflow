@@ -1,0 +1,712 @@
+{
+  "nodes": [
+    {
+      "id": "input_scope",
+      "type": "wfInput",
+      "position": {
+        "x": 164,
+        "y": 80
+      },
+      "data": {
+        "question": "本次要找哪些词条的视频？",
+        "kind": "textarea",
+        "placeholder": "例如：迪士尼电影唱段（冰雪奇缘、魔发奇缘...）\n或：某个特定领域的典型片段",
+        "hint": "每行一个词条，或写一段描述。这会决定搜索关键词和召回范围。",
+        "required": true
+      }
+    },
+    {
+      "id": "input_standard",
+      "type": "wfInput",
+      "position": {
+        "x": 164,
+        "y": 172
+      },
+      "data": {
+        "question": "评判合格片段的标准是什么？",
+        "kind": "textarea",
+        "default": "R2-11 级：视觉奇观 + 现代制作（2015 前后，2010 年 CG 动画按例放行）+ 主体是表演者且居中 + 不需背景知识。主体可放宽到精灵/魔法物件/群像，但奇观与年代两条不放。",
+        "hint": "可以照用默认的 R2-11 标准，也可以根据词条类型自定义。这个标准会贯穿整个审核流程。",
+        "required": true
+      }
+    },
+    {
+      "id": "input_target",
+      "type": "wfInput",
+      "position": {
+        "x": 164,
+        "y": 264
+      },
+      "data": {
+        "question": "期望找到多少个合格片段？",
+        "default": "先搜索评估实际可得数量，列出候选让我确认",
+        "hint": "可以是具体数字（如「10个」），也可以是覆盖要求（如「覆盖全部目标词条」）。不确定就保留默认，执行时会先调研。"
+      }
+    },
+    {
+      "id": "input_spec",
+      "type": "wfInput",
+      "position": {
+        "x": 1556,
+        "y": 442
+      },
+      "data": {
+        "question": "视频输出的技术规格？",
+        "default": "ProRes 422 HQ, 3840×2160, 23.98fps, yuv422p10le, pcm_s24le 48kHz 24-bit",
+        "hint": "保留默认即为标准 4K ProRes 规格。需要其他规格时修改。"
+      }
+    },
+    {
+      "id": "recall",
+      "type": "wfNode",
+      "position": {
+        "x": 428,
+        "y": 162
+      },
+      "data": {
+        "label": "批量召回",
+        "description": "搜索并收集候选视频",
+        "icon": "idea",
+        "color": "blue",
+        "prompt": "**目标**：根据词条范围，批量搜索和召回候选视频，生成预览材料供审核。\n\n**任务**：\n1. 读取输入的词条范围和筛选标准，理解本次要找的内容类型\n2. 使用 tools/search.py 或类似工具，构造合适的搜索关键词\n3. 从 B站 等平台批量召回相关视频（本批次召回 50-200 个候选）\n4. 对每个候选视频：\n   - 记录基本信息（BV号、标题、时长、分辨率）\n   - 生成预览截图或时间点记录\n   - 初步筛选明显不符合的（如预告片、混剪、低分辨率）\n5. 将本批次结果组织成结构化数据，便于后续审核\n\n**完成标准**：\n- 生成本批次的召回结果文件（JSON 格式）\n- 包含每个候选的基本信息和预览材料\n- 初步过滤后至少保留 20 个候选供审核\n- 在状态文件中记录本批次编号和召回数量\n\n**注意**：\n- 第一批次时，先小范围试探（50个左右），了解平台上可得素材的情况\n- 后续批次可以调整搜索策略（换关键词、换时间范围、换排序方式）\n- 不要在这一步做深度审核，只过滤明显不符的，把判断留给下一步"
+      }
+    },
+    {
+      "id": "res-results",
+      "type": "wfResource",
+      "position": {
+        "x": 512,
+        "y": 280
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "batch_{batch_num}/results.json",
+            "note": "JSON 数组，每项包含：bv_id, title, duration, resolution, preview_times（建议查看的时间点），initial_note（初步评估）。≤ 200 项。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "review",
+      "type": "wfNode",
+      "position": {
+        "x": 776,
+        "y": 162
+      },
+      "data": {
+        "label": "人工审核",
+        "description": "复核候选片段，标记合格的",
+        "icon": "review",
+        "color": "amber",
+        "prompt": "**目标**：对本批次召回的候选视频进行人工审核，按筛选标准识别合格片段。\n\n**任务**：\n1. 读取本批次召回结果和筛选标准\n2. 逐个查看候选视频（使用 preview_times 快速定位关键片段）\n3. 对每个候选，按筛选标准评估：\n   - 是否符合「视觉奇观」「现代制作」「主体表演」等标准中的各项\n   - 记录符合/不符合的具体理由\n   - 对合格的，精确定位片段时间窗口（起止时间点）\n4. 生成本批次的审核报告\n\n**审核方式**：\n- 生成一份审核清单，列出每个候选的关键帧或预览链接\n- 对每个候选给出初步评级（S/A/B/C/不合格）和理由\n- 把这份清单展示给用户，等待用户确认或调整\n- 用户确认后，将合格的片段加入累积清单\n\n**完成标准**：\n- 生成本批次审核报告（Markdown 格式）\n- 至少有 2-5 个候选通过审核（若全部不合格，说明原因）\n- 更新累积的合格片段清单\n- 更新状态文件中的审核统计\n\n**注意**：\n- 标准要严格一致，参照筛选标准的每一条逐项核对\n- 对边缘情况（似乎符合但某一项略差），标注出来供后续判定\n- 记录每个合格片段的精确时间窗口（误差 ≤ 1秒）"
+      }
+    },
+    {
+      "id": "res-review",
+      "type": "wfResource",
+      "position": {
+        "x": 860,
+        "y": 280
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "batch_{batch_num}/review.md",
+            "note": "结构：\n§1 本批审核统计（合格数/候选数）\n§2 合格片段表格：BV号 | 时间窗口 | 评级 | 理由 | 备注\n§3 不合格原因汇总（按原因分类统计）\n≤ 100 行。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "judge",
+      "type": "wfNode",
+      "position": {
+        "x": 1124,
+        "y": 162
+      },
+      "data": {
+        "label": "判定进度",
+        "description": "评估是否达到目标或需继续召回",
+        "icon": "target",
+        "color": "green",
+        "prompt": "**目标**：评估当前进度，判定是否达到目标数量/覆盖范围，决定继续召回或进入收尾。\n\n**判定依据**：\n1. 读取累积的合格片段数量和目标要求\n2. 评估覆盖情况：\n   - 是否达到目标数量？\n   - 词条范围是否全部覆盖？\n   - 质量分布是否合理（有足够的高质量片段）？\n3. 评估召回效率：\n   - 最近几批的命中率趋势（是否边际递减）\n   - 是否出现大量重复或相似候选（说明池子见底）\n4. 给出明确判定：pass（进入收尾）或 fail（继续召回）\n\n**判定标准**（满足任一条即 pass）：\n- 已达到明确的目标数量（如「10个」）\n- 词条范围已全部覆盖且每个都有至少 1 个合格片段\n- 最近 3 批的新增合格数 < 2，且总数 ≥ 目标数量的 70%（说明已到瓶颈）\n\n**输出**：\n- 判定结果和详细理由\n- 若 fail，给出下一批的搜索建议（调整策略、扩大范围等）\n- 若 pass，列出最终的合格片段清单供确认\n\n**回复最后一行**：写 `pass` 或 `fail`"
+      }
+    },
+    {
+      "id": "res-decision_{round}",
+      "type": "wfResource",
+      "position": {
+        "x": 1208,
+        "y": 280
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "decision_{round}.md",
+            "note": "结构：\n§0 判定结果（pass / fail）\n§1 当前进度（合格数 / 目标数，词条覆盖情况）\n§2 判定理由（逐条核对判定标准）\n§3 下一步建议\n≤ 60 行。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "optimize",
+      "type": "wfNode",
+      "position": {
+        "x": 1472,
+        "y": 162
+      },
+      "data": {
+        "label": "优化处理",
+        "description": "重定位窗口、去字幕水印",
+        "icon": "terminal",
+        "color": "coral",
+        "prompt": "**目标**：对所有合格片段进行优化处理，准备导出。\n\n**任务**：\n1. 读取累积的合格片段清单\n2. 对每个片段：\n   - **重定位时间窗口**：按音频乐句、节拍、镜头切换优化起止点，确保：\n     - 起始于完整镜头开头（不在镜头中间切入）\n     - 结束于同色镜头的剪切点（避免多出下一场景几帧）\n     - 时长控制在 28-32 秒（或用户要求的范围）\n   - **处理字幕水印**：\n     - 检查是否有内嵌字幕或水印\n     - 查找同一视频的无字幕版本（如 4K 原片）\n     - 若无法去除，标注原因（如「唯一版本」「水印在安全区外」）\n   - **记录源信息**：BV号、原始分辨率、帧率、音频格式\n3. 生成优化后的片段清单，包含每个片段的精确参数\n\n**完成标准**：\n- 每个合格片段都有优化后的精确时间窗口\n- 标注了字幕/水印处理情况\n- 生成处理报告，列出每个片段的源信息和优化记录\n\n**注意**：\n- 使用 shotmatch/ 或 tools/ 下的视频处理工具\n- 时间窗口要精确到帧（0.04秒 for 23.98fps）\n- 对无法去除字幕的片段，单独列出供用户决定是否保留"
+      }
+    },
+    {
+      "id": "res-manifest",
+      "type": "wfResource",
+      "position": {
+        "x": 1556,
+        "y": 280
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "processed/manifest.json",
+            "note": "JSON 数组，每项包含：clip_id, bv_id, source_resolution, optimized_window（start_time, end_time, duration），subtitle_status（clean / minor_text / watermark / unavoidable），source_note。≤ 50 项。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-optimization_log",
+      "type": "wfResource",
+      "position": {
+        "x": 1556,
+        "y": 350
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "processed/optimization_log.md",
+            "note": "每个片段的处理记录：原始窗口 → 优化后窗口，调整理由，字幕处理结果。≤ 80 行。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "export",
+      "type": "wfNode",
+      "position": {
+        "x": 1820,
+        "y": 328
+      },
+      "data": {
+        "label": "导出验证",
+        "description": "按规格转码输出，质量检查",
+        "icon": "bug",
+        "color": "teal",
+        "prompt": "**目标**：将优化后的片段按指定规格导出为视频文件，并进行质量验证。\n\n**任务**：\n1. 读取处理清单和输出规格\n2. 对每个片段：\n   - 使用 ffmpeg 或 tools/batch/ 下的导出脚本\n   - 按输出规格转码（ProRes 422 HQ 或用户指定规格）\n   - 确保元数据正确（帧率、色彩空间、音频采样率）\n3. 质量检查（对每个导出文件）：\n   - **完整性**：首尾无黑帧，音画同步（长度差 ≤ 0.07s）\n   - **规格合规**：编解码器、分辨率、位深、音频格式\n   - **内容验证**：随机抽查关键帧，确认内容正确\n4. 生成导出报告和质量检查结果\n\n**完成标准**：\n- 所有片段成功导出为视频文件\n- 质量检查全部 PASS（若有 FAIL，列出问题并修复）\n- 生成导出报告，包含每个文件的规格和检查结果\n- 文件命名规范：`{分类}_{词条}_{编号}.mov` 或用户要求的格式\n\n**注意**：\n- 使用 tools/batch/export_prores.py --probe 进行合规检查（如果存在）\n- 导出过程中保留日志，便于排查问题\n- 文件存放在 videos/ 目录下，大文件注意磁盘空间"
+      }
+    },
+    {
+      "id": "res-videos",
+      "type": "wfResource",
+      "position": {
+        "x": 1904,
+        "y": 446
+      },
+      "data": {
+        "label": "导出视频",
+        "items": [
+          {
+            "kind": "folder",
+            "value": "videos/",
+            "note": "导出的视频文件存放目录。文件按命名规范存放：{分类}_{词条}_{编号}.mov"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-export_report",
+      "type": "wfResource",
+      "position": {
+        "x": 1904,
+        "y": 530
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "export_report.md",
+            "note": "结构：\n§1 导出统计（成功数 / 总数，总大小）\n§2 文件清单表格：文件名 | 规格 | 大小 | 时长 | 质量检查\n§3 质量问题汇总（若有）\n≤ 100 行。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "finalize",
+      "type": "wfNode",
+      "position": {
+        "x": 2168,
+        "y": 328
+      },
+      "data": {
+        "label": "生成索引",
+        "description": "生成最终交付清单和文档",
+        "icon": "test",
+        "color": "pink",
+        "prompt": "**目标**：生成完整的交付文档和索引，方便用户和其他组员查阅。\n\n**任务**：\n1. 汇总整个流程的所有产出\n2. 生成 INDEX.md（交付索引文档），包含：\n   - 一句话结论（找到多少个合格片段，覆盖情况）\n   - 交付件清单（视频文件列表，每个的关键信息）\n   - 文档地图（本次生成的所有文档及用途）\n   - 数据文件清单（JSON、统计数据等）\n   - 关键判定口径（使用的筛选标准）\n   - 投入产出统计（召回批次数、审核数、达标率）\n3. 生成 final.json（机器可读的最终清单）\n4. 生成 FINAL_report.md（详细的全流程报告）\n\n**完成标准**：\n- INDEX.md 清晰完整，其他组员能快速了解本次成果\n- final.json 包含每个片段的完整元数据\n- FINAL_report.md 记录了完整的执行过程和关键决策\n\n**文档结构参考**：\n- INDEX.md：参考 batch6/INDEX.md 的结构\n- FINAL_report.md：参考 batch6/FINAL_report.md 的结构"
+      }
+    },
+    {
+      "id": "res-INDEX",
+      "type": "wfResource",
+      "position": {
+        "x": 2252,
+        "y": 446
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "INDEX.md",
+            "note": "交付索引，结构：一句话结论、交付件清单、文档地图、数据文件、判定口径、投入产出统计。≤ 60 行。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-final",
+      "type": "wfResource",
+      "position": {
+        "x": 2252,
+        "y": 516
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "final.json",
+            "note": "JSON 数组，每项是一个合格片段的完整元数据（词条、来源、时间点、文件路径、规格等）。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-FINAL_report",
+      "type": "wfResource",
+      "position": {
+        "x": 2252,
+        "y": 586
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "FINAL_report.md",
+            "note": "全流程报告，结构：执行口径、达标清单、已交付、准达标、投入产出统计、下一步建议。≤ 150 行。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-状态追踪",
+      "type": "wfResource",
+      "position": {
+        "x": 512,
+        "y": 350
+      },
+      "data": {
+        "label": "状态追踪",
+        "items": [
+          {
+            "kind": "file",
+            "value": "state.json",
+            "note": "跨步骤状态追踪（更新）。结构固定：\n§0 当前进度（≤ 10 行，每行 ≤ 80 字，每轮就地改写）：批次数、召回总数、审核总数、合格数、当前阶段。\n§1 批次记录表（每批次只加一行，每格 ≤ 30 字）：\n| 批次 | 召回数 | 审核数 | 新增合格 | 累计合格 | 备注 |\n不写：本轮过程、详细分析（都在各批次的产出里）。\n§1 超过 30 行时把最早的 15 行移到 state-archive.md。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-合格片段",
+      "type": "wfResource",
+      "position": {
+        "x": 860,
+        "y": 350
+      },
+      "data": {
+        "label": "合格片段",
+        "items": [
+          {
+            "kind": "file",
+            "value": "qualified.json",
+            "note": "累积的合格片段清单（更新）。JSON 数组，每项包含：clip_id, entry（词条）, bv_id, title, time_window（start, end, duration）, rating（S/A/B/C）, review_note, batch_num。每次审核步骤追加新合格的片段，不改旧项。≤ 100 项。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-全局规则",
+      "type": "wfResource",
+      "position": {
+        "x": 80,
+        "y": 690
+      },
+      "data": {
+        "label": "全局规则",
+        "items": [
+          {
+            "kind": "text",
+            "value": "1. 禁止直接修改源文件和已存在的产出文件\n2. 每批次结果独立存放在 batch_N/ 目录下\n3. 重要决定（如判定 pass/fail、选择方案）前先列出依据和候选，停下来让用户确认\n4. 使用现有工具（tools/, shotmatch/）时先查看其用法，不要自己重新实现\n5. 质量标准要严格一致，不要在流程中途放松或收紧标准"
+          },
+          {
+            "kind": "text",
+            "value": "- 当前进度和批次统计 → state.json §0\n- 累积的合格片段清单 → qualified.json\n- 本批次召回结果 → batch_N/results.json\n- 本批次审核结果 → batch_N/review.md\n- 筛选标准 → 输入节点或 config.md\n- 输出规格 → 输入节点或 config.md"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-工具目录",
+      "type": "wfResource",
+      "position": {
+        "x": 164,
+        "y": 356
+      },
+      "data": {
+        "label": "工具目录",
+        "items": [
+          {
+            "kind": "folder",
+            "value": "tools/",
+            "note": "搜索和批处理工具目录，包含 search.py、batch/ 等"
+          },
+          {
+            "kind": "folder",
+            "value": "shotmatch/",
+            "note": "视频匹配和处理工具"
+          },
+          {
+            "kind": "folder",
+            "value": ".tmp/",
+            "note": "临时文件和预览材料"
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "recall->res-results",
+      "source": "recall",
+      "target": "res-results",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "review->res-review",
+      "source": "review",
+      "target": "res-review",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "judge->res-decision_{round}",
+      "source": "judge",
+      "target": "res-decision_{round}",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "optimize->res-manifest",
+      "source": "optimize",
+      "target": "res-manifest",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "optimize->res-optimization_log",
+      "source": "optimize",
+      "target": "res-optimization_log",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "export->res-videos",
+      "source": "export",
+      "target": "res-videos",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "export->res-export_report",
+      "source": "export",
+      "target": "res-export_report",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "finalize->res-INDEX",
+      "source": "finalize",
+      "target": "res-INDEX",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "finalize->res-final",
+      "source": "finalize",
+      "target": "res-final",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "finalize->res-FINAL_report",
+      "source": "finalize",
+      "target": "res-FINAL_report",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_scope->recall",
+      "source": "input_scope",
+      "target": "recall",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_standard->recall",
+      "source": "input_standard",
+      "target": "recall",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_target->recall",
+      "source": "input_target",
+      "target": "recall",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-工具目录->recall",
+      "source": "res-工具目录",
+      "target": "recall",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "recall->res-状态追踪",
+      "source": "recall",
+      "target": "res-状态追踪",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "recall->review",
+      "source": "recall",
+      "target": "review",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-results->review",
+      "source": "res-results",
+      "target": "review",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_standard->review",
+      "source": "input_standard",
+      "target": "review",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "review->res-合格片段",
+      "source": "review",
+      "target": "res-合格片段",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "review->res-状态追踪",
+      "source": "review",
+      "target": "res-状态追踪",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "review->judge",
+      "source": "review",
+      "target": "judge",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-合格片段->judge",
+      "source": "res-合格片段",
+      "target": "judge",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-状态追踪->judge",
+      "source": "res-状态追踪",
+      "target": "judge",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "judge->res-状态追踪",
+      "source": "judge",
+      "target": "res-状态追踪",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "judge->optimize#pass",
+      "source": "judge",
+      "target": "optimize",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "when": "pass"
+      }
+    },
+    {
+      "id": "judge->recall#fail",
+      "source": "judge",
+      "target": "recall",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "when": "fail",
+        "handoff": {
+          "note": "按判定建议调整搜索策略（关键词、时间范围、平台），开始下一批召回。已合格的片段在 qualified.json 里，不要重复处理。"
+        }
+      }
+    },
+    {
+      "id": "res-合格片段->optimize",
+      "source": "res-合格片段",
+      "target": "optimize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-工具目录->optimize",
+      "source": "res-工具目录",
+      "target": "optimize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "optimize->export",
+      "source": "optimize",
+      "target": "export",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-manifest->export",
+      "source": "res-manifest",
+      "target": "export",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_spec->export",
+      "source": "input_spec",
+      "target": "export",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "export->finalize",
+      "source": "export",
+      "target": "finalize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-export_report->finalize",
+      "source": "res-export_report",
+      "target": "finalize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-合格片段->finalize",
+      "source": "res-合格片段",
+      "target": "finalize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-状态追踪->finalize",
+      "source": "res-状态追踪",
+      "target": "finalize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-videos->finalize",
+      "source": "res-videos",
+      "target": "finalize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-review->finalize",
+      "source": "res-review",
+      "target": "finalize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-decision_{round}->finalize",
+      "source": "res-decision_{round}",
+      "target": "finalize",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-optimization_log->finalize",
+      "source": "res-optimization_log",
+      "target": "finalize",
+      "sourceHandle": null,
+      "targetHandle": null
+    }
+  ],
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  },
+  "settings": {
+    "mode": "subagent",
+    "reuse": "reuse",
+    "runState": true
+  }
+}

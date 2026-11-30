@@ -1,0 +1,111 @@
+# video-sourcing
+
+一套在 DSH（DeepSeek Harness）里跑的**视频素材采集工作流**：给定一批词条，从视频平台
+批量搜索、按统一标准筛选、重定位片段窗口、按规格导出，并产出完整的交付文档。
+
+最初用于从 B 站找影视类的表演/奇观片段，标准是「视觉奇观 + 现代制作 + 主体是表演者 +
+不需背景知识」。换词条时主要改**筛选标准**，流程本身不用动。
+
+## 仓库结构
+
+```
+workflows/video-sourcing.json   工作流本体（DSH workflow-lite 的图，6 步 + 1 个循环）
+docs/workflow_migration_guide.md 迁移指南：怎么装、怎么配、常见问题
+tools/search.py                 B 站搜索召回（走 wbi 签名接口）
+tools/batch/export_prores.py    ProRes 422 HQ 导出 + 合规检查
+tools/batch/common.py           上面两个脚本共用的路径与工具配置
+shotmatch/                      视频指纹匹配（PyAV + OpenCV + torch）
+requirements.txt                shotmatch 的 Python 依赖
+```
+
+## 工作流长什么样
+
+```
+召回 → 审核 → 判定 ─┬─ pass → 优化 → 导出 → 生成索引
+  ↑                 │
+  └───── fail ──────┘
+```
+
+| 步骤 | 做什么 | 产出 |
+|---|---|---|
+| 批量召回 | 按词条搜索，收集候选（建议每批 50–200） | `batch_N/results.json` |
+| 人工审核 | 按筛选标准逐条核对，标记合格并定时间窗 | `batch_N/review.md`，累积进 `qualified.json` |
+| 判定进度 | 评估是否达标/是否边际递减 | `decision_N.md`，给出 pass / fail |
+| 优化处理 | 重定位窗口、处理字幕水印、记录源信息 | `processed/manifest.json` |
+| 导出验证 | 转码并按规格自检（黑场、音画同步、编码） | `videos/`、`export_report.md` |
+| 生成索引 | 汇总成交付文档 | `INDEX.md`、`final.json`、`FINAL_report.md` |
+
+执行时会问四个问题：词条范围、筛选标准、目标数量、输出规格。后三个都有默认值。
+
+## 环境要求
+
+- Python 3.12
+- `ffmpeg` / `ffprobe`（`export_prores.py` 依赖）
+- Python 依赖：`pip install -r requirements.txt`
+
+`shotmatch` 的 `torch` / `opencv-python-headless` 体积较大，只跑搜索和导出的话可以跳过。
+
+## 配置
+
+两个脚本的路径都能用环境变量覆盖，不写就是「相对仓库根目录」的默认值：
+
+| 变量 | 作用 | 默认值 |
+|---|---|---|
+| `QT_ROOT` | 工作区根目录 | 脚本所在仓库根目录 |
+| `QT_COOKIE` | B 站 cookie（Netscape 格式） | `$QT_ROOT/batch1/secrets/bili_cookies.txt` |
+| `QT_BATCH` | 当前批次目录名 | `batch1` |
+| `QT_FFMPEG` | ffmpeg 路径 | `$QT_ROOT/bin/ffmpeg`，不存在则用 PATH 里的 `ffmpeg` |
+| `QT_PY` | 子进程用的 Python | `$QT_ROOT/.venv312/bin/python`，不存在则用当前解释器 |
+
+### 准备 B 站 cookie
+
+`tools/search.py` 需要一份登录态 cookie 才能调搜索接口。用 yt-dlp 从浏览器导出一次即可：
+
+```bash
+mkdir -p batch1/secrets
+python -m yt_dlp --cookies-from-browser edge \
+  --cookies batch1/secrets/bili_cookies.txt \
+  --skip-download --no-warnings "https://www.bilibili.com/video/BV1GJ411x7h7"
+chmod 600 batch1/secrets/bili_cookies.txt
+```
+
+`edge` 换成你实际登录 B 站的浏览器（`chrome` / `firefox` / `safari`）。
+
+> ⚠️ cookie 等于账号登录态。`.gitignore` 已经把 `batch1/secrets/` 和 `*_cookies.txt`
+> 排除掉了，**不要**去掉这两条，也不要手动 `git add -f` 这些文件。
+
+## 用法
+
+```bash
+# 搜索召回：每行一条 JSONL
+python tools/search.py --track A --query "交响乐 现场" --pages 2 --out batch1/recall/raw.jsonl
+
+# 导出片段
+python tools/batch/export_prores.py --src 原片.mp4 --start 2048 --dur 31 --out 输出.mov
+
+# 只做合规检查
+python tools/batch/export_prores.py --probe 输出.mov
+```
+
+## 装进 DSH
+
+```bash
+mkdir -p ~/.dsh/workflow-lite/workflows
+cp workflows/video-sourcing.json ~/.dsh/workflow-lite/workflows/
+```
+
+重启 DSH 后在工作流中心能看到 `video-sourcing`。本仓库只含图，不含 workflow-lite 插件本身。
+
+## 需要知道的几个点
+
+- **图里引用了 `batch6/`**：`生成索引` 一步的说明里写着「参考 batch6/INDEX.md 的结构」。
+  那是原工作区的一份示例产出，本仓库没带。这只影响文风参考，不影响执行——同一处已经
+  写明了 INDEX.md 和 FINAL_report.md 各自要包含哪些段落。
+- **`shotmatch/` 目前没有命令行入口脚本**：原始工作区里有个 `shotmatch.sh` 启动器，依赖
+  固定的 `.venv312` 目录，没放进这个仓库。它是可选的视频指纹匹配工具，不是工作流的必需环节。
+- **审核是人工环节**：工作流会把候选清单和判定依据摆出来等确认，不是全自动跑完就出片。
+  这是有意的——筛选标准里「奇观够不够」「主体是不是表演者」这类判断需要人拍板。
+
+## 许可
+
+内部流程工具，未附开源许可。复用前先问一下原作者。
