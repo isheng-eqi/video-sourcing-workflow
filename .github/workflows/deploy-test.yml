@@ -31,6 +31,10 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # 内联的 python 可能往 cp1252/GBK 控制台打印中文，强制 UTF-8
+      PYTHONIOENCODING: utf-8
+      PYTHONUTF8: "1"
 
     steps:
       - name: 取得仓库副本（等同于 agent 的克隆）
@@ -126,8 +130,10 @@ jobs:
           if git ls-files | grep -Ei 'cookie|secret|\.env$' | grep -v '\.gitignore'; then
             echo "::error::仓库里出现疑似密钥文件"; exit 1
           fi
-          # 不能残留本机绝对路径（排除 .github：本文件里就写了这个模式串，会自匹配）
-          if git grep -nI -E '/Users/bilibili|C:\\\\Users\\\\' -- . ':!.github' ':!*.md' ':!*.json'; then
+          # 不能残留本机绝对路径。
+          # 排除 .github（模式串自匹配）、md/json（文档里可能举例）。
+          # Windows 侧只认小写 ASCII 用户名段，避免匹配到 setup.py 文档里的中文示例。
+          if git grep -nI -E '/Users/bilibili|C:\\\\Users\\\\[a-z0-9._-]+\\\\' -- . ':!.github' ':!*.md' ':!*.json'; then
             echo "::error::代码里残留本机绝对路径"; exit 1
           fi
           echo "OK: 无密钥、无本机路径"
