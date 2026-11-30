@@ -79,6 +79,15 @@ def load_ffmpeg():
     return shutil.which("ffmpeg")
 
 
+def rel(p, base):
+    """相对路径，且一律用正斜杠。
+
+    Windows 上 os.path.relpath 返回反斜杠（clips\\a.mp4），写进 HTML 的 src
+    后浏览器不一定能解析，可能导致视频打不开——所以这里统一转成正斜杠。
+    """
+    return os.path.relpath(p, base).replace(os.sep, "/").replace("\\", "/")
+
+
 def mmss(v):
     try:
         s = float(v)
@@ -394,11 +403,11 @@ def card_html(c, clips, outdir, index, ff):
     clip = find_clip(bv, start, clips, index, c["clip"])
     clip_rel = poster_rel = ""
     if clip:
-        clip_rel = os.path.relpath(clip, outdir)
+        clip_rel = rel(clip, outdir)
         stem = re.sub(r"[^\w\-.]", "_", os.path.splitext(os.path.basename(clip))[0])
         poster = make_poster(ff, clip, os.path.join(outdir, "review_posters"), stem)
         if poster:
-            poster_rel = os.path.relpath(poster, outdir)
+            poster_rel = rel(poster, outdir)
 
     rating = c["rating"]
     tag_cls = rating if rating in ("S", "A", "B", "C") else "X"
@@ -423,7 +432,7 @@ def card_html(c, clips, outdir, index, ff):
         except Exception:
             continue
         ac = find_clip(bv, as_, clips, index)
-        arel = os.path.relpath(ac, outdir) if ac else ""
+        arel = rel(ac, outdir) if ac else ""
         alt_html += media_block(bv, as_, ae, arel, "",
                                 a.get("label") or f"备选窗口 {j + 1}：{mmss(as_)}–{mmss(ae)}")
 
@@ -474,7 +483,7 @@ def rejected_html(rejected, clips, outdir, index, ff):
             stem = re.sub(r"[^\w\-.]", "_", os.path.splitext(os.path.basename(clip))[0])
             p = make_poster(ff, clip, os.path.join(outdir, "review_posters"), stem)
             if p:
-                thumb = f'<img src="{e(os.path.relpath(p, outdir))}" alt="">'
+                thumb = f'<img src="{e(rel(p, outdir))}" alt="">'
         link = (f'<a href="https://www.bilibili.com/video/{e(bv)}/" target="_blank" '
                 f'style="color:#7fb0ff">{e(bv)}</a>') if bv else ""
         rows.append(f'<div class="rej">{thumb}<div>{link} {e(r.get("title") or "")}'
