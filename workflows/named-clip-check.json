@@ -1,0 +1,219 @@
+{
+  "nodes": [
+    {
+      "id": "locate",
+      "type": "wfNode",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "label": "定位与核实",
+        "icon": "idea",
+        "color": "blue",
+        "prompt": "目标：把「用户/甲方点名的片子和大致区间」核准成可剪的精确区间，并切出能直接播放的片段。完成标准：locate.md 里那条片子有确切分钟秒的可剪区间、有抽帧证据、有源类型和可播性。\n\n这不是搜索任务——片名和大致位置已经给了，你要做的是**核**：这段到底在不在、在哪一秒、画面是不是那个内容。\n\n1. 先查本地库（最高优先）：`ls /Users/bilibili/mnt_nas/QT/电影/ | grep -i <片名关键词>`。命中就 `ffprobe` 拿时长，然后每 60–120 秒抽一帧粗扫（`-vf \"fps=1/90,scale=640:-2\" -pix_fmt yuvj420p`），定位到目标段落在哪个区间。\n2. 本地没有就走 B站：`source /Users/bilibili/Desktop/bilibili/tools/env.sh`，用 `$YTDLP --cookies /Users/bilibili/Desktop/bilibili/batch1/secrets/bili_cookies.txt`。**先 `--skip-download --print \"%(title).30s|%(duration)s\"` 确认片长**，再谈定位。\n3. **不要用 ffmpeg `-ss` 直接seek B站直链**——实测会给你片头几秒，取到的是错的位置。必须整段（整P）下载到本地，或 `--download-sections` 取一小段后在本地文件上 seek；抽完帧比对帧时间戳确认是目标时间点。\n4. 粗扫定位到目标段后，在那个区间里每 3–5 秒抽一帧精扫，确认：画面里是谁在做什么、道具/舞台/观众在不在、这一段从哪里切到哪里（记下前后的硬切点）。\n5. 给出可剪区间：起点和终点都落在硬切点内侧，长度尽量盖住这段内容的高潮；区间 20–60 秒，内容短就如实给短的。\n6. 同时判源：可播 / 仅预览 / 取不到。会员片常常只给几秒预览，那就标「仅预览」并说明。\n\n硬规则：抽帧只读单帧、宽 640、绝不读故事板长条；拿不到就如实写「未核实」，不许编区间和画面。命令输出 100 行内，`-loglevel error`。\n\n回复给出：片名、精确起止秒、源类型、可播性、抽了几张帧。"
+      }
+    },
+    {
+      "id": "res-locate",
+      "type": "wfResource",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "locate.md",
+            "note": "定位记录（产出，整份重写）。≤ 40 行，结构固定：\n§结论：一行——片名 | 精确起止秒 | 时长 | 源类型（本地/B站）| 可播性（已核可播/仅预览/取不到）\n§画面：3–5 行，写清每个时间点看到什么（谁在做什么、道具/舞台/观众在不在），带秒数。\n§切点：起止各自的相邻硬切点秒数，说明区间为什么落在这两个切点内侧。\n§证据帧：表格，| 秒数 | 帧文件绝对路径 | 一句话 |\n§版本差异：本地版和站内版的剪辑差多少（对不上就写明套用时要注意什么）。\n不写：搜索过程、命令、长段分析。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "verify",
+      "type": "wfNode",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "label": "独立复核",
+        "icon": "target",
+        "color": "green",
+        "prompt": "独立复核"
+      }
+    },
+    {
+      "id": "deliver",
+      "type": "wfNode",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "label": "切片段与交接",
+        "icon": "terminal",
+        "color": "amber",
+        "prompt": "目标：把核好的区间切成能直接播的 mp4 片段，并写一份交接。完成标准：clips/ 下有片段文件（或写明为什么切不出），HANDOFF.md 按要求写好。\n\n1. 以 verify 的结论为准：确认就用 locate 的区间，修正就用修正后的区间，否决就只写交接、不切片段。\n2. 切片段（本地源最稳）：\n   `ffmpeg -hide_banner -loglevel error -ss <起> -to <止> -i \"<源>\" -c:v libx264 -crf 23 -preset veryfast -vf \"scale=-2:720\" -c:a aac -b:a 128k clips/<片名拼音>_<起>-<止>.mp4 -y`\n   B站源要先整段下到本地再切（别对直链 seek）。切完 `ffprobe` 确认时长、【有没有音轨】。\n3. 每个片段控制在 20–60 秒、720p；文件名别带 `/`、`:`，用 `_`。\n4. 切不出来（会员/风控/只有预览）就写清卡在哪一步，不要留空文件。\n\n硬规则：不改工作区既有文件；只写自己实例的 out/；命令输出 100 行内。\n\n回复给出：切成了几段、每段的路径和时长、有没有音轨、没切出来的原因。"
+      }
+    },
+    {
+      "id": "res-clips",
+      "type": "wfResource",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "folder",
+            "value": "clips/",
+            "note": "片段目录。每个片段一个 mp4，文件名 `<片名拼音>_<起>-<止>.mp4`，720p、20–60 秒、尽量带音轨。切不出来就不放文件。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-HANDOFF",
+      "type": "wfResource",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "HANDOFF.md",
+            "note": "交接（产出，整份写）。≤ 30 行，五段：\n§片名与区间：| 片名 | 精确起止秒 | 时长 | 源 | 可播性 |\n§复核结论：确认 / 修正 / 否决 + 一句理由。\n§片段：每个 mp4 一行——文件名、时长、有没有音轨、绝对路径。\n§画面：一句话说明这段里看到了什么。\n§缺口：切不出来或没复核的，写清卡在哪一步、拿到什么就能补。\n不写：搜索过程、命令、长段分析。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "input_film",
+      "type": "wfInput",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "question": "要核哪部片的哪一段？（片名 + 大致区间 + 要看到的画面）",
+        "kind": "textarea",
+        "placeholder": "例：《致命魔术》01:00–01:02 人体消失与再现；甲方说安吉尔用魔术箱消失后出现在观众席上方",
+        "required": true
+      }
+    },
+    {
+      "id": "res-verify",
+      "type": "wfResource",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "verify.md",
+            "note": "复核记录（产出，整份写）。≤ 25 行，结构固定：\n§判定：确认 / 修正 / 否决。\n§修正：修正后的起止秒 + 一句理由（不修正就写「无」）。\n§逐项核：小表 | 项 | 结论 | 依据（哪一秒看到的） |：画面内容 / 起止是否落在切点内 / 有没有跨镜 / 水印台标 / 时长是否够 / 音轨在不在。\n§源可播性：自己重新试的结果（已核可播 / 仅预览 / 取不到）。\n§无法复核的项：写清原因。\n不写：对 locate 推理过程的评价、命令。\n最后一行写 判定词。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-电影",
+      "type": "wfResource",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "folder",
+            "value": "/Users/bilibili/mnt_nas/QT/电影/",
+            "note": "本地电影片库，336 部正片、102 部 4K。**核片第一优先用这里**：画质高、不用会员、本地 seek 可靠。文件名≈片名，先 `ls` + `grep -i 关键词` 找。"
+          },
+          {
+            "kind": "text",
+            "value": "核片纪律（每一步都适用）：\n1. 源优先级：本地片库 > B站。本地命中就别去 B站。\n2. B站工具链：`source /Users/bilibili/Desktop/bilibili/tools/env.sh` 后 $YTDLP / $PY 可用（yt-dlp 不在 PATH，只能在 source 后用）。cookie：/Users/bilibili/Desktop/bilibili/batch1/secrets/bili_cookies.txt。\n3. **B站直链不能 ffmpeg -ss 直接 seek**：会给片头几秒。必须整段/整P 下载后再本地 seek。\n4. 抽帧参数：`-vf \"fps=1/5,scale=640:-2\" -pix_fmt yuvj420p`（不带 yuvj420p 会报 encoder 错；-2 是偶数对齐）。\n5. **绝不读故事板长条/拼图**（宽超 1600px），只读单帧、宽 640。\n6. 拿不到就写「未核实 / 取不到」+ 卡在哪一步，**绝不编区间和画面**。\n7. 会员片常只给 3–5 秒预览，判「仅预览」，不要当成完整源。\n8. 输出只写自己实例的 out/，不碰工作区其它文件。命令输出 100 行内、-loglevel error。"
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "locate->res-locate",
+      "source": "locate",
+      "target": "res-locate",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "deliver->res-clips",
+      "source": "deliver",
+      "target": "res-clips",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "deliver->res-HANDOFF",
+      "source": "deliver",
+      "target": "res-HANDOFF",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_film->locate",
+      "source": "input_film",
+      "target": "locate",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "locate->verify",
+      "source": "locate",
+      "target": "verify",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-locate->verify",
+      "source": "res-locate",
+      "target": "verify",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "verify->res-verify",
+      "source": "verify",
+      "target": "res-verify",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "verify->deliver",
+      "source": "verify",
+      "target": "deliver",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-verify->deliver",
+      "source": "res-verify",
+      "target": "deliver",
+      "sourceHandle": null,
+      "targetHandle": null
+    }
+  ],
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  }
+}

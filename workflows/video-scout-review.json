@@ -1,0 +1,1254 @@
+{
+  "nodes": [
+    {
+      "id": "res-全局规则",
+      "type": "wfResource",
+      "position": {
+        "x": 80,
+        "y": 1061
+      },
+      "data": {
+        "label": "全局规则",
+        "description": "每一步都适用的红线和文件索引",
+        "items": [
+          {
+            "kind": "text",
+            "value": "红线和口径（每一步都适用，v21 · 2026-12-08 修订）：\n1. **源优先级（v21 改，取代原「零下载」红线）**：本地片库 > B站可播源。允许为核证和交付下载片段、抽帧、切片、转码；但不许为了凑数整部下载无关片子。\n2. **本地片库优先（v21 新增，最容易漏）**：/Users/bilibili/mnt_nas/QT/电影/ 有 336 部正片、102 部 4K。每条词条开工前先 `ls /Users/bilibili/mnt_nas/QT/电影/ | grep -i 关键词` 查一遍；命中就用本地文件抽帧/切片——画质高、不用会员、没有下载截断问题。只有本地没有才去 B站。\n3. **模型**：只用 bili-deepseek 的 deepseek-v4.1-flash。开工第一件事核模型，不是就停下报告。派子代理只用 subagent，不填 provider/model/reasoning_effort；禁止 subagent_claude_code、subagent_codex。用的是用户自己的额度：能自己做的别派子代理，遇到风控别反复重试。\n4. 片源硬约束（通用底线 v20 第 14 条，最容易错，每轮都查）：电影（含动画电影、剧场版）、动画（番剧/TV 动画/动画短片）、剧集/网剧（v20 起允许）都可以收。仍然不收：综艺、纪录片节目、实拍现场录像、演唱会录像（整场官摄实录）、粉丝拍摄、UP 主投稿、vlog、微短剧、舞台实拍，判不合格，不得当 edge。二创剪辑投稿可以收，审核页写清原片名。找不到就如实报「影视作品内无合格素材」，不许用别的片源顶。\n5. pass 门槛：只有能当本词条首选的才判 pass，先和本词条已有 pass、人审判例.md 里用户已通过的那条比，比不过降 edge；同一部片子在一个词条里只留一段 pass。乐器类词条：窗口里一大半时间镜头要给到这件乐器的演奏，乐队群像多的判 edge；必须是「在演奏它」，只是出现或当道具的不算；铺垫最多 5 秒。表演类词条不要后期配乐、出点不进下一段。\n6. **看图规则（v21 补额度）**：read_image 只读单帧，先裁好缩到宽 640px 以内（ffmpeg 用 `scale=640:-2` + `-pix_fmt yuvj420p`，否则 jpeg 编码器报错），单帧宽高比不超过 4:1。故事板长条（9600×540 那种 10 帧拼图）会被网关以 400 INVALID_REQUEST 拒绝，读进对话后之后每一步都会失败，绝对不要读；要看多帧就裁成单帧逐张读。**每会话额度 ≤ 20 次**，用完就靠字幕/弹幕/简介判断，不要硬试。\n7. **B站直链的坑（v21 新增，已实测）**：ffmpeg 用 `-ss` 直接定位 B站播放直链会失效——要 950 秒会给你片头几秒，抽出来的帧不是目标时间点。必须整段（整P）下载到本地后再 seek；抽帧后要比对帧时间戳确认是目标位置。\n8. **源可播性核验（v21 新增）**：交任何页面、写交接之前，每条候选都要核过「到底能不能播」——会员片常常只给 3–5 秒预览，公开源可能带台标/水印。核完标清：可播 / 仅预览 / 取不到。取不到要给替代源，不许留空。\n9. 先定口径再找：seed → calib ⇄ audit 把口径磨到审查通过才进 plan；正式找片阶段不再大改口径，只有用户意见能改。\n10. 找差不多就停：judge 按停止判据判 stop 后进 wrap，写完交接就结束，等人工审核。\n11. 轮内不等人：plan → find → mark → probe → page → learn → judge 之间不停下；唯一例外是用户要求口径定稿后确认。\n12. 词条来自用户输入，一次只有一个，整段字符串就是词条名（空格、斜杠、括号、短横线都不拆）。\n13. 索引：通用底线 /Users/bilibili/Desktop/找片/口径/通用底线.md（v20，只读）；人审判例 同目录 人审判例.md（只读）；用户历次审核结论 同目录 用户审核-*.json（只读，最近一份最优先）；本地片库索引 /Users/bilibili/Desktop/找片/口径/本地片库.md；词条口径 criteria.md，判例 cases.md，候选 cands_pool.jsonl，已判 marked.jsonl，进度 rounds.jsonl；文件和对话冲突时以文件为准。\n14. 每个步骤写完文件立刻用 state 记 done；不许凑轮数（每轮至少一半候选是本轮新搜到的 BV），报「本轮新增 0」前至少换 5 组检索词；rounds.jsonl 的 ts 写真实时间。"
+          },
+          {
+            "kind": "text",
+            "value": "文件在哪：\n- 定口径的过程文件在 calib/；每轮的过程文件在 round_{round}/；审核页在 rounds/；其余文件在产出根目录（缺省 .workflow-lite/runs/<实例>/out/）。\n- 本地片库：/Users/bilibili/mnt_nas/QT/电影/（绝对路径直接用，文件名≈片名）；索引在 /Users/bilibili/Desktop/找片/口径/本地片库.md。\n- 「现在的口径是什么」= 通用底线.md + criteria.md + 用户审核-*.json 里最新的结论；不要去找别的现成标准文件。\n- 路径优先用绝对路径；工作区的 tools/ 是指向 /Users/bilibili/Desktop/bilibili/tools 的软链接。\n- 同一工作区还有别的对话在跑别的词条：只写自己实例的 out/，不碰 queue.json、口径/ 和别的实例。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-口径-criteria",
+      "type": "wfResource",
+      "position": {
+        "x": 512,
+        "y": 352
+      },
+      "data": {
+        "label": "起步标准",
+        "description": "按用户词条推导的起步标准，逐轮迭代",
+        "items": [
+          {
+            "kind": "file",
+            "value": "criteria.md",
+            "note": "词条口径（产出 + 更新）。seed 冷启动时整份写 v0；之后 calib 迭代修订，learn 按用户意见修订。只写这个词条专属的规则，通用底线在 通用底线.md，不要抄进来。\n结构固定，不加别的节：\n§词条卡（一行，每格 ≤ 40 字）：\n| 词条 | 声画类型 | 画面必须看见 | 声音必须听见 | 必备场景要素 | 一票否决 |\n| 示例词条 | 节拍同步 | 全身入画的连续动作 | 与动作同步的节奏声 | 有观众反应 | 只有静态画面 |\n声画类型只用：点同步 / 连续同步 / 节拍同步 / 情绪匹配 / 声学一致。\n§大路货（≤ 4 行，每行 ≤ 60 字，就地改写）：这个词条随手能搜到、八成片子都是的样子，写成一眼认得出的特征。\n§出挑点（2–4 条，每条 ≤ 80 字，就地改写）：比大路货好在哪，能从画面、声音或情绪上指出来；判 pass 必须命中至少一条。禁止「质量高」「有感觉」「氛围好」这类空话。\n§名作与子类型（≤ 6 行）：要优先找的公认名作 / 名段，以及要覆盖的子类型。\n§变更记录（每次只加一行，每格 ≤ 30 字）：\n| 版本 | 日期 | 改了什么 | 依据 |\n| v0.1 | 12-04 | 出挑点 2 改成「歌与路况对上」 | 试找 BV1Vp42zMEUV |\n§待验证（≤ 5 行，一行一条）：还拿不准、最需要用户确认的口径假设。\n不写：本轮过程、候选清单（在 calib/ 与 round_*/）；不写词条定义长文。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-判例库-cases",
+      "type": "wfResource",
+      "position": {
+        "x": 860,
+        "y": 601
+      },
+      "data": {
+        "label": "判例库 cases",
+        "description": "用户表过态的判例，供后续判定对齐",
+        "items": [
+          {
+            "kind": "file",
+            "value": "cases.md",
+            "note": "判例库（更新，只有 learn 写）。结构固定：\n§判例（每次只加一行，每格 ≤ 30 字，只加不改）：\n| 日期 | 轮次 | 词条 | BV | 判定 | 一句依据 |\n| 12-04 | R3 | 示例词条 | BV1xx411c7mD | 通过-S | 4K 官摄，主体全程在画面 |\n§否决模式（≤ 10 行，就地改写，同一个原因只留一条）：反复出现的否决原因，每条一行，写成「看到什么 → 直接否」。\n不写：候选的完整分析（在 review_cands.json）；不写同一批的统计。\n§判例超过 120 行时，把最早的 40 行移到 cases-archive.md。\n只记用户明确表过态的；没表态的不进。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-候选池",
+      "type": "wfResource",
+      "position": {
+        "x": 860,
+        "y": 477
+      },
+      "data": {
+        "label": "候选池",
+        "description": "跨轮累积的候选原料，只追加",
+        "items": [
+          {
+            "kind": "file",
+            "value": "cands_pool.jsonl",
+            "note": "候选池（更新，只有 find 写；只追加，不改旧行）。一行一个候选窗口，JSON，字段固定：\n{\"id\":\"BV1xx411c7mD-192\",\"bv\":\"BV1xx411c7mD\",\"entry\":\"示例词条\",\"title\":\"...\",\"dur\":312,\"q\":\"示例词条 4K 现场\",\"ev\":\"字幕 03:12「...」；故事板 03:20 主体入画\",\"start\":192,\"end\":222,\"src_res\":\"3840x2160\",\"year\":\"2025-06\",\"round\":3}\n- id 唯一（bv + 起点整秒）；同一视频的第二个窗口用 -2 后缀。\n- ev 一句话，写清是字幕 / 弹幕 / 故事板哪一条证据；没有证据的窗口不要写进来。\n- start/end 是秒，整数，end > start，尽量落在 20–45 秒。\n不写：判定结果（在 marked.jsonl / review_cands.json）、分析段落。\n超过 3000 行时把 round < 当前轮 - 20 的行移到 cands_pool-archive.jsonl。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-已判标记",
+      "type": "wfResource",
+      "position": {
+        "x": 1208,
+        "y": 719
+      },
+      "data": {
+        "label": "已判标记",
+        "description": "已判过的候选，避免重复劳动",
+        "items": [
+          {
+            "kind": "file",
+            "value": "marked.jsonl",
+            "note": "已判标记（更新，只有 mark 写；只追加，不改旧行）。一行一个已判候选，JSON，字段固定：\n{\"id\":\"BV1uyKoz3Ejw-192\",\"round\":3,\"group\":\"pass\",\"rating\":\"S\",\"rank\":\"首选\"}\n用途：下一轮 mark 跳过这些 id，不重复判同一片段；交叉核对时也拿它当「已看过清单」。\n判定细节（理由、checks）不写这里，在 round_*/review_cands.json；用户结论写进 cases.md。\n超过 3000 行时把 round < 当前轮 - 20 的行移到 marked-archive.jsonl。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-本批判定",
+      "type": "wfResource",
+      "position": {
+        "x": 1208,
+        "y": 617
+      },
+      "data": {
+        "label": "本批判定",
+        "description": "本批判定，审核页的唯一数据源（每轮一份）",
+        "items": [
+          {
+            "kind": "file",
+            "value": "round_{round}/review_cands.json",
+            "note": "本批判定（产出，每轮一份，整份重写）。就是审核页生成器的数据源：\nentry / standard_note（「vN · 一句话出挑点」）/ questions[]（≤ 3 条，每条一句话能答）/ candidates[] / rejected[]。\ncandidates 每项：clip_id、bv_id、**p（分P号，单P填 1——这一项必须写，审核页的播放器要靠它）**、title、start、end、duration（25–60 秒）、group（pass|edge）、rating（S/A/B/C）、rank（首选/次选/备选/无从比较）、why（第一句「rank + 命中哪条出挑点 + 记忆点第几秒」，第二句证据 + 输在哪一秒）、beats（叙事节点，一行字符串：「铺垫 Ns 依据｜冲突 Ns 依据｜高潮 Ns 依据｜收尾 Ns 依据」，定不准写「约 Ns 待核」；同时把这一行放进 checks「叙事结构」的 why）、checks[{k,v,why}]（≥ 六项：出挑 / 叙事结构 / 入出点 / 镜头节奏 / 完成度 / 主体纯度）、risks[]、alt[{start,end,label}]（可选）、year、src_res。\nrejected 每项：bv_id、title、reason（缺哪一条标准，一句话）。\n不写：命令、长段分析。可播性和本地源路径不写在这里（在 sources.md）。\n≤ 40 条候选；多了就只写本批要审的，剩下的留在池子下一轮。\n同一词条只允许一个「首选」；同一 UP、同一模板的系列最多 1 条 pass。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-本轮计划",
+      "type": "wfResource",
+      "position": {
+        "x": 512,
+        "y": 250
+      },
+      "data": {
+        "label": "本轮计划",
+        "description": "本轮找什么、验证哪条口径（每轮一份）",
+        "items": [
+          {
+            "kind": "file",
+            "value": "round_{round}/plan.md",
+            "note": "本轮计划（产出，每轮一份，整份重写）。结构固定，≤ 30 行：\n§靶子：本轮轮次 n、词条（原样，不拆空格）、为什么用这组角度。\n§口径假设：本轮要检验的一条（原文或「无」+ 理由）。\n§判断依据：5–8 行，从通用底线和词条卡展开：必过、加分、直接否、要看哪些镜头、声画怎么对上。\n§召回角度：3–5 行，每行一组角度（关键词 / UP 类型 / 系列或合集方向 / 容易漏的说法），一行 ≤ 60 字；不要和上一轮重复。\n§排除约束：已判过、口径明确不要的类型（一句话）。\n§预期：预计新增多少条候选。\n§拿不准：1–2 条，等这轮候选来验证的边界。\n不写：搜索过程、候选清单（在 cands_pool.jsonl）、分析长文。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-学习记录",
+      "type": "wfResource",
+      "position": {
+        "x": 2024,
+        "y": 617
+      },
+      "data": {
+        "label": "学习记录",
+        "description": "本轮意见与口径改动记录（每轮一份）",
+        "items": [
+          {
+            "kind": "file",
+            "value": "round_{round}/learn.md",
+            "note": "学习记录（产出，每轮一份，整份重写）。结构固定，≤ 30 行：\n§意见：本轮收到几条，来源（对话 / 页面复制 / 审核意见.md / 零意见）。\n§判例变化：每个新判例一行——BV｜判定｜一句依据｜对口径的影响（无 / 收紧某项 / 放宽某项）。\n§口径改动：版本号、改了哪几条（必须是 §变更记录 里那几条）。零意见就写「口径不变」。\n§下一轮验证：一条，能一句话说清。\n§拿不准：1–2 条，写清是哪个边界样本让你犹豫。\n不写：候选清单、页面统计（在 review_cands.json / rounds.jsonl）。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-判定记录",
+      "type": "wfResource",
+      "position": {
+        "x": 2372,
+        "y": 617
+      },
+      "data": {
+        "label": "判定记录",
+        "description": "本轮继续/停止的判定依据（每轮一份）",
+        "items": [
+          {
+            "kind": "file",
+            "value": "round_{round}/decision.md",
+            "note": "判定记录（产出，每轮一份，整份重写）。结构固定，≤ 15 行：\n§判定：continue 或 stop。\n§依据（≤ 3 条）：用户是否叫停 / 素材是否枯竭（连续几轮零新增）/ 本轮是否出了页面。\n§下一轮建议：一句（换角度、换线索、还是继续深挖）。\n不写：本轮过程、候选清单、口径改动（那些在 learn.md / criteria.md）。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-轮次台账",
+      "type": "wfResource",
+      "position": {
+        "x": 164,
+        "y": 80
+      },
+      "data": {
+        "label": "轮次台账",
+        "description": "一行一轮的台账，看板与选靶的唯一数据源",
+        "items": [
+          {
+            "kind": "file",
+            "value": "rounds.jsonl",
+            "note": "轮次台账（更新，只有 judge 写；只追加，一行一轮，不改旧行）。字段固定：\n{\"round\":3,\"entry\":\"示例词条\",\"cands_added\":12,\"marked\":20,\"pass\":6,\"edge\":5,\"rej\":9,\"opinions\":4,\"verdict\":\"continue\",\"page\":\"rounds/r3.html\",\"ts\":\"2026-12-04T12:30:00+08:00\"}\n字段来源：cands_added = cands_pool.jsonl 里 round 等于本轮的行数；marked/pass/edge/rej 抄 review_cands.json；opinions 抄 learn.md；verdict 只写 continue 或 stop；ts 用本地时间带时区。\n作用：选靶拿轮次，看板只从它算数，收尾从这里列清单。\n不写：判定理由（在 decision.md）、口径变更（在 criteria.md）、候选明细。\n超过 300 行时把最早的 100 行移到 rounds-archive.jsonl。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-rounds",
+      "type": "wfResource",
+      "position": {
+        "x": 1556,
+        "y": 617
+      },
+      "data": {
+        "description": "每轮审核页，画布上直接可点",
+        "items": [
+          {
+            "kind": "folder",
+            "value": "rounds/",
+            "note": "审核页目录（更新，只有 page 写；每轮新增 r{n}.html，不改旧文件）。\n\n每张卡必须能直接看片，三种渲染方式按源谱（sources.md）里的可播性选：\n- 本地源或已下载片段 → `<video controls preload=\"metadata\" src=\"...\">`，src 用相对路径（相对 rounds/ 目录）；\n- B站源、且核过可播 → iframe，参数一个都不能漏：\n  `https://player.bilibili.com/player.html?bvid=<BV>&page=<真正的分P号>&t=<起始秒>&high_quality=1&danmaku=0&autoplay=0`\n  必须写 `width=\"800\" height=\"450\"` 或 `style=\"width:100%;max-width:800px;aspect-ratio:16/9;height:auto\"`，不写宽高会渲染成一条缝；\n- 取不到 / 仅预览 → 不放播放器，只放一句「源不可播：<原因>」+ 替代源链接。\n\n每张卡还要有：片名、BV+分P、start–end 时间窗、rank、评级、逐条 checks、why、risks、备选窗口；一个「去 B 站看原片（跳到 Ns）」链接 `https://www.bilibili.com/video/<BV>/?p=<P>&t=<start>`；通过 / 不通过 / 待定三个按钮 + 评级下拉 + 备注框；底部「复制审核结果」输出 `[{bv_id,start,end,decision,rating,note}]` JSON。样式和脚本内联，双击就能开；不合格区默认折叠；questions 区放最上面。\n\n文件名固定 r{轮次}.html，只放审核页 HTML，不放片段、截图、缩略图。优先用 tools/make_review_page.py；没有就自己写一次性 render_review.py 放在产出根目录，之后每轮跑它。\n自查：iframe 数 + video 数 = 卡片数；每个 iframe 的 page 与本批分P号一致；每张卡有跳转链接。\n不写：命令、分析、本批统计（那些在 review_cands.json 和看板里）。"
+          }
+        ],
+        "view": {
+          "width": 320,
+          "height": 216,
+          "gallery": {
+            "show": "files"
+          }
+        }
+      }
+    },
+    {
+      "id": "res-dashboard",
+      "type": "wfResource",
+      "position": {
+        "x": 2372,
+        "y": 719
+      },
+      "data": {
+        "description": "轮次速度与产出的总览页，每轮刷新",
+        "items": [
+          {
+            "kind": "file",
+            "value": "dashboard.html",
+            "note": "看板（产出，每轮整份重写）。回答一个问题：这几轮跑得怎么样。\n主数字：最近 3 轮平均每轮拟合格数；旁边三个小数字：累计轮次、累计拟合格、平均每轮用时（从 rounds.jsonl 首尾 ts 算）。\n主结论一行：照这个速度在推进 / 在变慢，附上依据（哪几个数字在变）。\n点开的完整版：每轮一行的明细表（轮次 | 词条 | 新增 | 拟合格 | 意见 | 判定 | 页面），页面链接指到 rounds/r{n}.html；底下附一句口径注脚（当前版本号）。\n数据只从 rounds.jsonl 算，不另记一份。\n生成方式：第一轮先写 render_dashboard.py（幂等，读 rounds.jsonl 输出本文件，版式照 skill workflow-board），之后每轮只跑它，不手改 HTML。\n不写：分析长文、候选清单。"
+          }
+        ],
+        "view": {
+          "width": 448,
+          "height": 256,
+          "look": "glass"
+        }
+      }
+    },
+    {
+      "id": "res-工具目录",
+      "type": "wfResource",
+      "position": {
+        "x": 512,
+        "y": 578
+      },
+      "data": {
+        "label": "工具目录",
+        "description": "可复用的现成工具；缺了就用网络自己取",
+        "items": [
+          {
+            "kind": "folder",
+            "value": "tools/",
+            "note": "搜索与页面工具（有就用，没有别停）：search.py 做 B站召回，先看文件头用法；make_review_page.py 生成审核页；batch/ 里是历史脚本，先找再写。\n源码验/抽帧/切片可用系统 /opt/homebrew/bin/ffmpeg、ffprobe；要调 B站（含会员片）用项目自带工具链：\n`source /Users/bilibili/Desktop/bilibili/tools/env.sh` 之后 $YTDLP（项目 venv 里的 yt_dlp，能读下面这个 cookie）和 $PY 可用。\ncookie：/Users/bilibili/Desktop/bilibili/batch1/secrets/bili_cookies.txt（大会员已登录时能取高清/会员片；未登录时只能取低清和预览）。\n注意：yt-dlp 不在系统 PATH 里，只能在 source 之后用 $YTDLP，别去 command -v yt-dlp。"
+          },
+          {
+            "kind": "folder",
+            "value": "shotmatch/",
+            "note": "视频匹配与处理库（embed/index/match/media）。抽帧、定位、逐帧比对时可以用；不做画面核对就别碰。没有这个目录也不影响。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-交接",
+      "type": "wfResource",
+      "position": {
+        "x": 2968,
+        "y": 617
+      },
+      "data": {
+        "label": "交接",
+        "description": "停止时的交接页，交给原流程导出",
+        "items": [
+          {
+            "kind": "file",
+            "value": "HANDOFF.md",
+            "note": "交接（产出，停止时只写一次，整份写）。≤ 60 行，六段：\n§跑到哪：词条 + 一句话（跑到第几轮）+ 停止原因（找够了 / 跑满 3 轮 / 素材枯竭 / 用户叫停）。\n§已出页：表格——轮次 | 拟合格 | 页面路径 | 用户回看过没有；路径写绝对路径。\n§口径现状：版本号 + 最后两条改动；判例库、候选池、看板的路径。\n§建议导出：每行一条，必须带这六列（少一列都算没写完）：\n| 词条 | 片名 | 源 | 分P | 起止秒 | 可播性 | 评级 | 备注 |\n- 源：本地写绝对路径，站内写 BV；\n- 可播性只写三种：已核可播 / 仅预览 / 取不到；\n- 备注：水印/字幕/台标、版本差异、需人名否。\n§待人审核：每个没人回看的审核页一行，附页面里的待拍板问题。\n§源缺口：哪些候选想交但源拿不到（会员/风控/只有搬运），卡在哪一步，拿到什么就能补。\n不写：过程复盘、每轮细节（在 round_*/ 里）；不写不存在的路径；不写没核过的可播性。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "plan",
+      "type": "wfNode",
+      "position": {
+        "x": 428,
+        "y": 132
+      },
+      "data": {
+        "label": "选靶定角度",
+        "description": "按出挑点和名作定本轮召回角度",
+        "icon": "plan",
+        "color": "violet",
+        "prompt": "目标：定这一轮从哪个角度找，并把上一轮的账结清。完成标准：本轮计划写好，角度和上一轮不重复，且**至少一组角度来自本地片库**。\n\n1. 读轮次台账：行数 +1 就是本轮轮次 n。最后一行是上一轮的记录。\n2. 读本轮词条（输入里的那一个，整段原样）、criteria.md 全文（词条卡、§大路货、§出挑点、§名作与子类型、§待验证）；再读上一轮的学习记录、判定记录和计划（round_{n-1}/ 下，第 1 轮没有就跳过），拿「下一轮验证」「下一轮建议」和上一轮用过的角度。\n3. **先扫本地片库**：看 本地片库.md（336 部正片、102 部 4K），按词条题材挑 3–8 部可能有的片子（乐器类看音乐/民乐/古装题材，表演类看杂技/戏曲/民俗题材，情绪类看对应类型片）。这一步必须做——本地源画质高、不用会员、没有下载截断，是成本最低的一条路。命中的片子直接写进角度。\n4. 选角度：第 1 轮先找 §名作与子类型 里的名作、名段；之后按 §出挑点 去想哪里能找到出挑的片子（关键词、UP 类型、系列合集、容易漏的说法），覆盖还没找过的子类型。不要用只会搜出 §大路货 的关键词，也别重复上一轮的原话。确实没有新角度，就写「深挖上一轮命中出挑点的 UP」并说明理由。\n5. 把 词条卡 + §出挑点 + 通用底线 + §待验证 展开成 §判断依据（5–8 行）：必过什么、要命中哪条出挑点、看到什么直接否、要看哪些镜头、声画怎么对上。§待验证 里还没被回答的，挑一条当本轮 §口径假设。\n6. 写本轮计划：词条（原样）、轮次、**3–5 组召回角度（其中至少 1 组标「本地片库」并列出片名）**、预期新增条数、排除约束（已判过的、大路货特征、口径不要的类型）、拿不准的点。\n\n硬规则：这一步不搜索、不下视频、不开播放器；不改词条名，不改 criteria.md。\n\n回复给出：轮次 n、词条（原样）、角度数（其中几组来自本地片库）、要检验的假设。"
+      }
+    },
+    {
+      "id": "find",
+      "type": "wfNode",
+      "position": {
+        "x": 776,
+        "y": 359
+      },
+      "data": {
+        "label": "召回与定位",
+        "description": "按出挑点检索电影动画，零下载定位节点",
+        "icon": "idea",
+        "color": "blue",
+        "prompt": "目标：给候选池补进这一轮没判过的候选，每一条都带能核对的时间窗和零下载证据，而且有机会命中出挑点。完成标准：本轮新增不少于 6 条（素材真少就少交并说明），每条都写清了证据来源。\n\n1. 读本轮计划（词条、角度、判断依据）和候选池（已有 id / bv，去重）；读 criteria.md 的 §大路货 和 §出挑点。一眼就是大路货的不要写进池子，别拿它凑数。\n2. 检索：用 tools/search.py（先看文件头用法，别重写）；用不了就用 web_search / web_fetch 直接查 B站搜索页和接口。只找电影和动画（通用底线 v10 第 14 条）：检索词用「片名 / 番名 / 剧场版 + 场景词」，加上「正片」「电影」「番剧」「动画」这类词，别搜 UP 主自拍、演奏教学、现场录像。同一条查询翻页不超过 3 页，别硬刷接口；遇到风控（STOP、code!=0、412）就放慢或换 web_fetch，不连续重试。本轮的原始搜索结果存成 round_{round}/search-*.jsonl，一组检索词存一个文件。\n3. 命中后先看元数据（标题、简介、时长、UP、发布时间、分辨率线索），再零下载定位节点，能拿到什么用什么：\n   - AI 字幕：对白 / 报幕 / 曲名 / 乐器名的时间点（player/v2 的 subtitle）；\n   - 弹幕密度：表演段的起落，只当线索（可能刷量）；\n   - 故事板：api.bilibili.com/x/player/videoshot?bvid=<BV>&index=1，取相邻几帧用 read_image 看入画、出画、机位和切镜点；\n   - 封面和简介：判断 4K / 修复 / 年代 / 横竖屏，以及是不是电影或动画。\n   同一片源找到一段能用的，往后再看看有没有更好的段落。\n4. 每条候选写一行进候选池（追加；同一视频多个窗口用不同 id）。ev 里写明可能命中哪条出挑点。\n5. 判断不出来的窗口不要写；写清「试过什么查询、为什么空」比凑数有用。\n\n硬规则：\n- 不下载、不切片、不转码、不生成任何片段文件、不导出、不写作业表。时间窗没有证据就别写。\n- 不许凑轮数：本轮新增候选至少一半来自本轮的新搜索（BV 不在之前各轮的候选池里）；同一个 BV 换个窗口再交，只能在明确更好时用，并在 ev 里写清比上一窗好在哪。\n- 报「本轮新增 0」之前必须真搜过：至少换 5 组不同的检索词（不同的电影名、番名或场景词，不能只是同一个词换语序），每组都存了 round_{round}/search-*.jsonl，而且命中的都已经在池子里或不是电影动画。搜不满 5 组就不许报 0，接着换片名搜。回复里列出这 5 组检索词。\n\n回复给出：新增条数（其中新 BV 几条）、本轮用了哪几组检索词、字幕 / 故事板各几条、空手的原因（如果有）、下一轮建议换的角度。"
+      }
+    },
+    {
+      "id": "mark",
+      "type": "wfNode",
+      "position": {
+        "x": 1124,
+        "y": 499
+      },
+      "data": {
+        "label": "标注与判定",
+        "description": "按定稿口径逐条判，叙事完整且脱颖而出的才进 pass",
+        "icon": "target",
+        "color": "green",
+        "prompt": "目标：把候选池里没判过的候选按定稿口径逐条判、修准窗口、排出首选，产出审核页的数据。只让真正能在同词条下脱颖而出、而且叙事完整的进 pass。本轮最多判 N 条（输入给了就按输入，没给就 20）。\n\n1. 读本轮计划拿轮次 n、判断依据和排除约束；读 criteria.md 全文（词条卡、§大路货、§出挑点、§名作与子类型、§待验证）和人审底线（重点 A、B、G 三节）；读判例库 §否决模式；读候选池和已判标记，只拿本轮词条、且 id 不在已判标记里的。\n2. 每条做六件事：\n   - 修窗口：照通用底线 A、B、G 三节。时长 25–60 秒，40 秒左右最好。入点不落在高潮上，高潮前留 3–5 秒铺垫；出点在高潮之后的收势上（反应、停顿、乐句落下），不跨进下一个镜头。池子给的 start / end 只当线索。窗口里混进别的主体，就把窗口让开；\n   - 标叙事节点：写出铺垫 / 冲突（或起势）/ 高潮 / 收尾四个节点的秒数和依据（哪句台词、哪一帧、哪条弹幕）。定不准的写「约 Ns」并标待核。缺铺垫或缺收尾的最多 edge；窗口前后状态没有变化（只铺满画面、凑时长）的判 edge；\n   - 判出挑：对照 §出挑点，写明命中哪一条、比 §大路货 强在哪、记忆点在第几秒。一条都没命中，或者是 §大路货、纯打斗或纯动作堆砌、平铺直叙的：最多 edge，不许 pass；\n   - 定组定级：group（pass 拟合格 / edge 边缘）、rating（S/A/B/C）。S、A 只给出挑点明显、叙事完整、放进同词条一堆片子里一眼能认出来的；\n   - 排序：rank 首选 / 次选 / 备选 / 无从比较，**本批只允许一个首选**。同一个 UP、同一个模板的系列最多 1 条 pass。\n   - **Pass 门槛强化**（通用底线 v10 第 32-33 条）：每轮最多 1 条首选 pass，其余全部降 edge。判 pass 前必须：\n     * 读 marked.jsonl 里本词条已有的 pass，读人审判例.md 里用户已通过的标杆\n     * 把候选和已有的 pass/标杆对比：比不过 → 降 edge，不许 pass\n     * 同一部片子（BV）只留 1 段 pass，多段只能选最好那段\n     * 宁可一个词条只交 1 条，也不要交 5 条让人审挑\n   - 说理由：why 第一句写「rank + 命中哪条出挑点 + 记忆点第几秒」，第二句写证据和输在哪一秒；checks 至少六项（出挑 / 叙事结构 / 入出点 / 镜头节奏 / 完成度 / 主体纯度），每项 ✓/△/✗ 加一句依据。镜头节奏照通用底线第 29 条：单镜超过约 15 秒或平均不到 1 秒一切判 △ 或 ✗，故事板看不准的写「待核」；risks 写竖屏、硬字幕、插帧、黑边、年代、疑似假奏假唱。\n3. 明显不合格的进不合格清单，reason 一句话写缺哪条标准，不写「质量不行」。\n4. questions 最多 3 条：先放 criteria.md §待验证 里还没被回答的，再放本批的口径冲突、边界样本、节点待核的条目，每条一句话能答。\n5. 写本轮的本批判定（round_{round}/ 下，整份重写），standard_note 写「vN · 一句话出挑点」；把本批判过的 id 追加进已判标记（一行一个，不改旧行）。\n\n硬规则：不下载、不切片；没有证据的窗口不许硬标；宁缺毋滥，pass 凑不够就少交；判定里不写「可能」「应该」这类没核实的措辞，拿不准就降到 edge 或放进 questions。\n\n回复给出：本批判了几条、pass / edge / 不合格各几条、首选是哪条和它命中的出挑点与记忆点秒数、要用户定的一两个问题。"
+      }
+    },
+    {
+      "id": "page",
+      "type": "wfNode",
+      "position": {
+        "x": 1472,
+        "y": 499
+      },
+      "data": {
+        "label": "出审核页",
+        "description": "零片段渲染审核页，卡片直接播到节点",
+        "icon": "terminal",
+        "color": "amber",
+        "prompt": "目标：把本批候选渲染成人能直接看片的审核页。完成标准：rounds/r{轮次}.html 存在，卡片数等于候选数，**每张卡都能真的看到画面**（播放器能起播，或本地视频能播），且每张卡有 B站原页跳转。\n\n1. 轮次 n 取台账行数 +1（台账里已经有本轮那行就取它）。\n2. **先读 sources.md**，按每条候选的可播性决定怎么渲染——这一步决定页面能不能用：\n   - `已核可播` 且源是本地/已下载片段 → 用 `<video controls preload=\"metadata\" src=\"...\">`，src 用相对 rounds/ 的路径；本地源一律优先用这个，不依赖网络、不会失败。\n   - `已核可播` 且源是 B站 → 用 iframe，参数一个都不能漏：\n     `src=\"https://player.bilibili.com/player.html?bvid=<BV>&page=<真正的分P号>&t=<起播秒>&high_quality=1&danmaku=0&autoplay=0\"`\n     并给 `width=\"800\" height=\"450\"`（或 `style=\"width:100%;max-width:800px;aspect-ratio:16/9;height:auto\"`）。**缺宽高会渲染成一条缝，缺 t 会从头播，page 写错会播错集——这三样是之前页面打不开的根因。**\n   - `仅预览` / `取不到` → 不放播放器，卡片上写一行「源不可播：<原因>」，并放替代源链接（sources.md 里给的）。\n3. 出页用生成器，参数给绝对路径：\n   A. 工作区有 tools/make_review_page.py 就用它：`python3 <tools 绝对路径>/make_review_page.py --cands <产出根>/round_{轮次}/review_cands.json --clips <产出根>/round_{轮次}/no_clips --out <产出根>/rounds/r{轮次}.html --title \"R{轮次} · {词条}\"`\n   B. 没有就自己写一次性 render_review.py 放产出根，之后每轮跑它。结构：读 review_cands.json + sources.md，每张卡渲染片名、BV+分P、时间窗、rank、评级、逐条 checks、why、risks、备选窗口；按上面第 2 条选播放器；一条「去 B 站看原片（跳到 Ns）」链接 `https://www.bilibili.com/video/<BV>/?p=<P>&t=<start>`；通过 / 不通过 / 待定三个按钮 + 评级下拉 + 备注框；底部「复制审核结果」输出 `[{bv_id,start,end,decision,rating,note}]` 的 JSON；样式脚本内联，双击就能开；不合格区默认折叠；questions 区放最上面。\n4. 出页后自查，结果写进回复：\n   - 卡片数 = 候选数；\n   - **iframe 数 + video 数 = 卡片数**（除标了「源不可播」的）；\n   - 每个 iframe 的 page 与 sources.md 里的分P一致、t 等于起播秒、有宽高；\n   - 每张卡有跳转链接；questions 区、不合格区在。\n   自查不过就改数据或命令重跑，不要手改 HTML。\n\n硬规则：页面里不写命令和分析。内嵌播放器万一被版权/地区挡住不用救，原页链接仍能用——但**不要因为这个就把所有卡都退化成纯文字**。\n\n回复给出：页面绝对路径、拟合格 X / 边缘 Y / 取不到 Z、几个 iframe + 几个本地视频、自查一行。"
+      }
+    },
+    {
+      "id": "learn",
+      "type": "wfNode",
+      "position": {
+        "x": 1940,
+        "y": 499
+      },
+      "data": {
+        "label": "收意见改口径",
+        "description": "收人审意见，修订词条口径与判例库",
+        "icon": "bug",
+        "color": "coral",
+        "prompt": "目标：把这一轮收到的人审意见变成口径修订，而且不等人。完成标准：学习记录写好；有意见就改到位 criteria.md 和判例库，没意见只记一笔。轮次 n 取台账行数 +1。\n\n1. 先找意见，按这个顺序找，找到就用：\n   - 用户这一轮贴回来的结论（JSON、清单或口头）；\n   - 页面「复制审核结果」出来的 `[{bv_id,start,end,decision,rating,note}]`；\n   - **口径目录里最新的 用户审核-*.json**（文件名日期最大的那份，以及比上次读过的更新的所有份）——这是用户真实结论的主要来源，别只等对话里有没有。挑出 entry 等于本词条的行，按 bv_id + 窗口对回本批判定；\n   - 工作区里有 `审核意见.md` 就读它。\n   一个都没有就是零意见，按第 3 步走。\n2. 有意见：逐条追加判例；顺手核已判标记里的 id，别让同一片段重复进判例。再从共性改 criteria.md，只动这几处：\n   - 词条卡、§大路货、§出挑点：收紧、放宽或补一条否决；\n   - §待验证：用户回答了的删掉，前后说法不一致的写进来并在学习记录里点名；\n   - §变更记录：加一行，版本号 +0.1。\n   跨词条都成立的意见不要改 通用底线.md（那份由 lead 维护），写进学习记录的「建议改通用底线」一行。\n3. 零意见：学习记录写「本轮未收意见，口径不变」，criteria.md 和判例库都不动。不替用户判，也不因为没人看就停。\n4. 学习记录写：收到几条意见、改了哪几格、版本号、下一轮要验证什么、你拿不准的 1–2 点。\n\n硬规则：不许把猜测写成「用户说」；criteria.md 每处改动都要能在判例或用户原话里找到依据；用户审核 JSON 里的 reject 和 note 是最硬的证据，优先级高于任何你自己的推论；不等待、不空转。\n\n回复给出：意见条数（其中几条来自用户审核 JSON）、口径版本、下一轮要验证的一条。"
+      }
+    },
+    {
+      "id": "judge",
+      "type": "wfNode",
+      "position": {
+        "x": 2288,
+        "y": 499
+      },
+      "data": {
+        "label": "轮次收口",
+        "description": "记台账、刷看板、判是否找够了",
+        "icon": "test",
+        "color": "teal",
+        "prompt": "目标：判定本轮是继续还是停止。核心是「找到差不多就停」，不机械凑轮数。完成标准：写好判定记录、台账追加一行、看板刷新，回复最后一行给出 continue 或 stop。\n\n1. 读轮次台账最后一行（上一轮）、本轮学习记录、本轮判定、候选池本轮新增行数、sources.md 的源汇总。\n2. **停止判据（命中任一就 stop，顺序判定）**：\n   - **轮次硬上限**：本轮 ≥ 第 5 轮 → 一律 stop，不再找；\n   - **收口线**：第 3 轮及以后，本词条累计拟合格（pass）≥ 3 条 → stop；\n   - **有稳定首选**：marked.jsonl 里已有 1 条首选 pass（group=pass, rank=首选），且连续 2 轮没有比它更好的 → stop，交人审；\n   - **累计够用**：本词条累计拟合格 ≥ 10 条 → stop；\n   - **素材枯竭**：连续 2 轮候选池零新增（round 等于最近 2 轮的行数都是 0）→ stop；\n   - **源整体不可用**：sources.md 显示本批「取不到 + 仅预览」占比超过 2/3，且本地片库也没有可用源 → stop，把源缺口写进交接，不要靠凑轮数硬撑；\n   - 用户明确说停，或工作区根目录有 STOP 文件。\n   都不满足才 continue。\n3. 台账追加一行（字段按资源说明）。\n4. 写判定记录：判定 + 依据（≤ 3 条）+ 下一轮建议（换角度 / 深挖 / 收工）。\n5. 刷新看板（跑 render_dashboard.py 或等效脚本）。\n\n硬规则：不改口径、不出页面；判定只看本轮和上一轮，不翻历史。**不要为了继续跑而把 sources 里的「取不到」当成「零新增」**——那是源问题，不是素材枯竭，两者的下一轮建议不同（前者换源、后者换角度）。\n\n回复给出：判定 continue 或 stop、依据一句话、下一轮建议。"
+      }
+    },
+    {
+      "id": "wrap",
+      "type": "wfNode",
+      "position": {
+        "x": 2884,
+        "y": 499
+      },
+      "data": {
+        "label": "收尾交接",
+        "description": "停下来，交出交接和审核页，等人审核",
+        "icon": "database",
+        "color": "pink",
+        "prompt": "目标：停下来，把审核页和交接交给人审核。完成标准：HANDOFF.md 写好，里面每条路径都真实存在；整个工作流到此结束，等用户审核。\n\n1. 读最后一轮的判定记录（拿停止原因）、rounds/ 下的页面、台账、criteria.md 的 §出挑点和最后两行变更；看板与 criteria.md 的路径也写进去。\n2. HANDOFF.md 写五段，总共 ≤ 40 行：\n   - 跑到哪：词条 + 一句话（定口径改了几版、找片跑到第几轮）+ 停止原因（找够了 / 跑满 3 轮 / 素材枯竭 / 用户叫停）。\n   - 已出页：表格——轮次 | 拟合格 | 页面路径 | 用户回看过没有；路径写绝对路径。\n   - 口径现状：版本号 + §出挑点 一句话 + 最后两条改动；判例库、候选池、看板在哪。\n   - 待人审核：每个没人回看的审核页一行，附页面里的待拍板问题（每页 ≤ 3 条）。\n   - 交给原 video-sourcing：哪些建议直接导出、哪些待定；导出只要 BV + 时间窗，页面里的链接可以直接用。\n3. 列路径前先 ls 一下 rounds/ 和产出根目录，写进去的必须存在。\n4. 把运行状态记成 done，然后停下：不再开下一轮，不自己替用户审核。\n\n硬规则：不重跑、不补页、不改口径；只整理已经发生的事。\n\n回复给出：HANDOFF.md 绝对路径、各审核页绝对路径、累计拟合格数、停止原因，最后一句「已停下，等人工审核」。"
+      }
+    },
+    {
+      "id": "input_entries",
+      "type": "wfInput",
+      "position": {
+        "x": 164,
+        "y": 204
+      },
+      "data": {
+        "question": "这次找哪个词条？（一个，空格照写）",
+        "placeholder": "例：商场 背景 音乐（就是这一个词条，空格不用删）",
+        "hint": "整段就是一个词条：空格、斜杠、括号都算词条名的一部分，不会被拆开",
+        "required": true
+      }
+    },
+    {
+      "id": "input_standard",
+      "type": "wfInput",
+      "position": {
+        "x": 164,
+        "y": 296
+      },
+      "data": {
+        "question": "你们现有的评判口径 / 底线有吗？有就贴进来，没有就按这个词条推导",
+        "kind": "textarea",
+        "default": "没有现成口径——按这个词条推导一版起步标准，先跑起来，我在页面上边看边改。",
+        "hint": "不确定就保留默认：先推导一版 v0，后面逐轮改"
+      }
+    },
+    {
+      "id": "input_batch",
+      "type": "wfInput",
+      "position": {
+        "x": 860,
+        "y": 725
+      },
+      "data": {
+        "question": "每轮最多标多少条候选？",
+        "default": "20",
+        "hint": "20 条约 5–8 分钟可看完；不确定就保留默认"
+      }
+    },
+    {
+      "id": "seed",
+      "type": "wfNode",
+      "position": {
+        "x": 80,
+        "y": 1193
+      },
+      "data": {
+        "label": "推导起步口径",
+        "description": "推导词条口径 v0：大路货、出挑点、起承转合、名作名段",
+        "icon": "chart",
+        "color": "olive",
+        "prompt": "目标：冷启动一次，根据用户给的那一个词条推导口径 v0。核心是想清楚这个词条下什么片子能「脱颖而出」，而且叙事完整。完成标准：criteria.md 写好，§大路货 和 §出挑点 都写得具体到能指认。\n\n1. 输入里的词条就是**一个**词条。整段字符串原样当词条名：空格、制表符、斜杠、括号、短横线都是词条名的一部分，不要拆分。\n2. 先读人审底线：通用底线.md 是所有词条共用的硬规则，第 0 节是核心目标，G 节是叙事与节奏；人审判例.md 是真实的通过和退回理由。通用底线不要抄进 criteria.md，criteria.md 只写这个词条专属的。\n3. 读口径模板（新增）：根据词条大类读对应模板，从中学习大路货和出挑点的写法：\n   - 音乐类词条 → /Users/bilibili/Desktop/找片/口径/口径模板-音乐类.md\n   - 表演类、曲艺戏剧词条 → /Users/bilibili/Desktop/找片/口径/口径模板-表演类.md\n   - 对照\"已完成词条参考\"，找同子类的写法（如车载音乐看车载音乐标杆）\n   - 大路货必须写成\"能一眼认出的具体特征\"，出挑点必须\"能从画面、声音或情绪上指出来\"\n4. 输入里如果还给了用户自己的口径：以它为准，只补这张卡；对不上的地方记进 §待验证。\n5. 给这个词条回答这些问题，填进 criteria.md：\n   - 画面里必须看见什么、声音里必须听见什么、声画怎么对上（点同步 / 连续同步 / 节拍同步 / 情绪匹配 / 声学一致，选一个）；\n   - 这个词条的必备场景要素（如演唱会要有观众反应）；\n   - 这个词条一段好片子的起承转合通常长什么样：铺垫交代什么、冲突或起势是什么、高潮在哪、怎么收（一行写清，写进词条卡后面或 §出挑点 开头）；\n   - §大路货：搜这个词随手能找到、八成片子都是的那种长什么样，写成一眼认得出的特征；\n   - §出挑点：2–3 条，比大路货好在哪，要能从画面、声音或情绪上指出来；不许写「质量高」「有感觉」这类空话；\n   - 公认的名作、名段，以及常见子类型（找片时要覆盖）；\n   - 看到什么就直接否。\n6. 不搜索、不下视频、不开播放器。词条名拿不准就按字面理解并在 §待验证 里注明，不要改词条名。\n7. criteria.md 已存在（重跑或接着跑）就只补齐缺的节，不要重置已迭代的版本号。\n\n回复给出：词条名（原样）、§大路货 一句话、§出挑点 几条、起承转合一句话、最需要确认的一个问题。"
+      }
+    },
+    {
+      "id": "res-人审底线",
+      "type": "wfResource",
+      "position": {
+        "x": 164,
+        "y": 1507
+      },
+      "data": {
+        "label": "人审底线",
+        "description": "飞书人审总结出的通用底线 + 逐条判例（只读）",
+        "items": [
+          {
+            "kind": "file",
+            "value": "/Users/bilibili/Desktop/找片/口径/通用底线.md",
+            "note": "所有词条共用的底线（lead 维护，只读，不要改）。A 入出点、B 时长与完整、C 画面只留主体、D 片源选择是硬规则；末尾「待用户确认」一节不要照做。"
+          },
+          {
+            "kind": "file",
+            "value": "/Users/bilibili/Desktop/找片/口径/人审判例.md",
+            "note": "飞书「QT项目正式作业」45 条人审结果（只读）。通过-SFT / 通过-QT备选 = 人审通过；待修改 = 退回；丢弃 = 不要。备注列是退回理由，用来检验口径会不会放进同类片子。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "calib",
+      "type": "wfNode",
+      "position": {
+        "x": 428,
+        "y": 1193
+      },
+      "data": {
+        "label": "试找磨口径",
+        "description": "小样本试找，挑口径毛病并修订一版",
+        "icon": "globe",
+        "color": "slate",
+        "prompt": "目标：正式开找之前，把口径磨到挑不出毛病，尤其要让它能分出「在同词条下脱颖而出」的片子和大路货。完成标准：criteria.md 升了一版（§变更记录 加了一行），本次试找样本写好。\n\n1. 读 criteria.md 全文和人审底线（通用底线.md 第 0 节是核心目标，人审判例.md 是真实退回理由）。如果是审查不通过退回来的，先读审查意见，里面每条问题都要处理：改了，或在样本里写明为什么不改。\n2. 试找 10–15 条样本：用 tools/search.py 等工具，零下载，只看标题、简介、故事板、字幕、弹幕。一半按 §出挑点 去找你认为能脱颖而出的，一半是搜词条随手就出来的大路货。重点找这个词条公认的名作、名段。\n3. 用现在的口径逐条判样本，写进样本文件。\n4. 找口径的毛病，四类：\n   - 会放进人审会退回的片子：对照人审判例的退回理由，出点跨镜、时长不足、混入别的主体、缺必备场景要素、没找名作；\n   - 大路货也能判 pass：§出挑点 写得不够具体，或 §大路货 没认出来；\n   - 太模糊没法照做，或零下载核实不了；\n   - 真正出挑的样本反而被判否。\n5. 改 criteria.md：只改词条卡、§大路货、§出挑点、§待验证 和词条卡里的一票否决；§变更记录 加一行，版本号 +0.1，依据写「试找 BVxxx」或「审查第 n 条」。§出挑点 里不许出现「质量高」「有感觉」「氛围好」这类没法指认的空话，要写成能从画面、声音或情绪上指出来的具体特征。\n\n硬规则：不写候选池、不出审核页，样本不算正式候选；不改人审底线的两份文件。\n\n回复给出：版本号、改了哪几条、样本里大路货被口径挡住几条 / 出挑样本留住几条、还拿不准的一条。"
+      }
+    },
+    {
+      "id": "res-samples",
+      "type": "wfResource",
+      "position": {
+        "x": 512,
+        "y": 1451
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "calib/samples.md",
+            "note": "定口径试找样本（产出，每次整份重写，≤ 40 行）。结构固定：\n§口径版本：本次判样本用的版本号。\n§样本表：| BV | 时间窗 | 类型（出挑 / 大路货） | 按口径判 | 暴露的口径问题 |，一条一行，每格 ≤ 40 字；样例：| BV1Vp42zMEUV | 24–54s | 出挑 | pass | 出挑点 2 能指认，无问题 |\n§结论：大路货挡住几条、出挑留住几条、改了哪几条规则（≤ 5 行）。\n不写：搜索过程、长段分析；不写上一次的样本。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "audit",
+      "type": "wfNode",
+      "position": {
+        "x": 776,
+        "y": 1193
+      },
+      "data": {
+        "label": "独立审口径",
+        "description": "新开子代理独立挑口径的错，判能否定稿",
+        "icon": "chat",
+        "color": "blue",
+        "prompt": "目标：独立挑口径的错，判它能不能定稿。这一步交给一个新开的子代理做（用 subagent，不要用 subagent_fork），只给它这份任务描述和文件路径。它没看过修订过程，才挑得出问题。完成标准：审查意见写好，回复最后一行是 VERDICT 行。\n\n1. 读 criteria.md、本次试找样本、人审底线（通用底线.md 和人审判例.md）。\n2. 逐项核查：\n   - 照这份口径，人审判例里被退回的那些毛病能不能挡住：出点跨镜或突兀、时长不足、混入别的主体、缺必备场景要素、没找名作名段；\n   - §大路货 是否具体到一眼认得出，是否包含这个词条最常见、最普通的那种片子，以及共用的两种（纯打斗或纯动作堆砌、平铺直叙）；§出挑点 是否具体到能从画面、声音或情绪上指出来，而不是「质量高」「有感觉」这类空话；照它找出来的片子，放进同词条一堆片子里，会不会让人觉得「它不一样、感觉特别好」；\n   - 对照通用底线 F 节（第 16–24 条）逐条核：有没有能单独撑起 pass 的弱出挑点、有没有会误杀影视或动画段落的否决项、有没有画面上判断不了的否决项、能用的影视动画名作够不够 3 部；\n   - 对照通用底线 G 节（第 25–29 条）核：这个词条的典型段落在 25–60 秒里能不能放下起承转合四个节点；口径有没有写清楚这个词条的铺垫、高潮、收尾通常长什么样；样本有没有标出节点；有没有直接从高潮切入、高潮一完就切走、凑时长没变化的样本被判成 pass；\n   - 样本的判法和口径是否一致，有没有大路货被判成 pass，有没有出挑的被判否；样本是否按当前版本判的；\n   - 每条规则能不能零下载核实（标题、简介、故事板、字幕、弹幕），核不了的有没有写代理办法。\n3. 判定：pass = 挑不出实质问题（措辞润色不算）；fail = 至少有一条实质问题。强制通过：只数 §变更记录 里 calib 修订出来的版本（冷启动那一行不算，即 v0、「冷启动」「初稿」「按词条推导」那行），满 8 版时直接判 pass，把剩下的问题写进审查意见的「遗留」一节。\n4. 写审查意见。\n\n硬规则：不改 criteria.md、不改样本，只挑错。\n\n回复给出：问题条数和最重要的一条。用户输入要求「定稿后停下等我确认」且判 pass 时，倒数第二行写「需要用户确认口径：<criteria.md 绝对路径>」。最后一行写 `VERDICT: pass` 或 `VERDICT: fail`。"
+      }
+    },
+    {
+      "id": "res-audit",
+      "type": "wfResource",
+      "position": {
+        "x": 860,
+        "y": 1311
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "calib/audit.md",
+            "note": "口径审查意见（产出，每次整份重写，≤ 30 行）。结构固定：\n§判定：pass 或 fail，审的是哪个版本。\n§问题清单：一条一行，| # | 哪条规则 | 问题 | 建议怎么改 | 依据（人审判例 / 样本 BV） |，每格 ≤ 40 字。\n§遗留（只有第 8 版强制 pass 时写）：没解决的问题。\n不写：对修订过程的评价、长段分析。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "input_confirm",
+      "type": "wfInput",
+      "position": {
+        "x": 532,
+        "y": 1333
+      },
+      "data": {
+        "question": "口径定稿后要停下等你确认吗？",
+        "kind": "choice",
+        "options": [
+          "不用，定稿后直接开找",
+          "要，定稿后停下等我确认"
+        ],
+        "default": "不用，定稿后直接开找",
+        "hint": "前几个词条建议选「要」，看过口径没问题后再改成直接开找"
+      }
+    },
+    {
+      "id": "res-电影",
+      "type": "wfResource",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "folder",
+            "value": "/Users/bilibili/mnt_nas/QT/电影/",
+            "note": "本地电影片库，336 部正片、102 部 4K（2160p）。文件名≈片名，可能带年份和分辨率，如 `功夫(2004)2160.mp4`、`百鸟朝凤.mp4`、`致命魔术.2006.2160.mp4`。\n怎么用：先 `ls` + `grep -i 关键词` 找片名，命中就直接用 ffmpeg 对本地文件抽帧/切片（`-ss <秒> -i <绝对路径>`），本地 seek 是可靠的。\n为什么优先：画质高、不用会员、没有 B站直链的下载截断问题。\n注意：本地版的剪辑和 B站版可能逐帧不同，窗口要在本地文件上重新定位，不能套用站内时间。"
+          },
+          {
+            "kind": "file",
+            "value": "/Users/bilibili/Desktop/找片/口径/本地片库.md",
+            "note": "本地片库索引（只读）：每部片一行，含文件名、大小、是否 4K。查之前先看这个比 ls 快。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "res-口径",
+      "type": "wfResource",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "folder",
+            "value": "/Users/bilibili/Desktop/找片/口径/",
+            "note": "口径目录（只读，lead 维护，不要改）。\n每轮开工先看这里最新的东西：\n- 用户审核-*.json：用户历次人工审核结论，**文件名日期最大的最优先**。每条是 {entry,bv_id,start,end,decision,rating,note}；decision=pass 是通过、reject 是退回、hold 是待定。note 里写着退回原因，这就是用户真正的偏好。\n- 重跑指令-v*.txt：当前最新一版权威要求（v16+ 含演唱会不收，v20 含剧集放开）。\n这些是「用户意见」的唯一可靠来源。自己编的口径假设写进 criteria.md 的 §待验证，不要当作已确认。"
+          }
+        ]
+      }
+    },
+    {
+      "id": "probe",
+      "type": "wfNode",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "label": "源核验",
+        "icon": "mail",
+        "color": "green",
+        "prompt": "目标：在出审核页之前，把本批每条候选的「源到底能不能用」核清楚。完成标准：sources.md 里每条候选一行，三件事都有确定答案——能不能播、窗口在源里对不对得上、有没有更优的本地源。\n\n背景（实测过的坑，别再踩）：\n- 会员片常常只给 3–5 秒预览，`--download-sections` 拿回来只有几秒，不是完整窗口。\n- B站播放直链用 ffmpeg `-ss` 定位会失效，要 950 秒给片头几秒。\n- 本地片库的版本和站内版剪辑不同，站内时间套不到本地文件上。\n\n做法：\n1. 对每条候选（pass 和 edge 都做）先查本地片库：`ls /Users/bilibili/mnt_nas/QT/电影/ | grep -i <片名关键词>`。命中就在本地文件上定位——先 `ffprobe` 拿时长，再每 30–60 秒抽一帧扫到目标段，确认画面里是这条候选描述的内容，记下本地版自己的秒数（和站内窗口可能差几秒到几十秒）。\n2. 本地没有的走 B站：`source /Users/bilibili/Desktop/bilibili/tools/env.sh` 之后用 `$YTDLP --cookies /Users/bilibili/Desktop/bilibili/batch1/secrets/bili_cookies.txt --skip-download --print \"%(title).30s|%(duration)s\" \"https://www.bilibili.com/video/<BV>?p=<P>\"` 探一下。报错、或拿到的时长明显短于正片，就判「仅预览」或「取不到」。\n3. 能探通的，用 `--download-sections \"*<起-15>-<止+15>\"` 下这一小段，`ffprobe` 计时长，抽 2 帧（起点+2s、中点）确认画面与候选描述一致。对不上就给出修正后的窗口。\n4. 每条候选都要回答：源类型（本地/B站）、能不能播（已核可播 / 仅预览 / 取不到）、修正后的起止秒、更优替代（有就写，没有写「无」）。\n5. 取不到的候选不要删，标清卡在哪一步（会员/风控/只有搬运/页面失效），并给一个替代候选（同片的其它源或同词条的其他候选）。\n\n硬规则：探不通就如实写「取不到」，不许猜、不许把没核过的写成可播。每条只试 2 次，不要死磕。抽帧只读单帧、宽 640、绝不读故事板长条。命令输出 100 行内、`-loglevel error`。\n\n回复给出：共几条候选、可播几条、仅预览几条、取不到几条、哪几条需要降级或换源。"
+      }
+    },
+    {
+      "id": "res-sources",
+      "type": "wfResource",
+      "position": {
+        "x": 0,
+        "y": 0
+      },
+      "data": {
+        "items": [
+          {
+            "kind": "file",
+            "value": "round_{round}/sources.md",
+            "note": "源谱（产出，每轮一份，整份重写）。≤ 60 行，结构固定：\n§汇总：一行，| 候选 N 条 | 已核可播 A | 仅预览 B | 取不到 C |\n§表格（每条候选一行，每格 ≤ 30 字，只放短语和数字）：\n| # | 词条 | 片名 | 源 | 分P | 修正起止 | 可播性 | 画质 | 替代 |\n样例：| 1 | 古筝 | 功夫 | /mnt_nas/QT/电影/功夫(2004)2160.mp4 | - | 2710–2718 | 已核可播 | 3840x1600 | 无 |\n- 源：本地写绝对路径，站内写 BV；\n- 可播性只写三种：已核可播 / 仅预览 / 取不到；\n- 替代：更优的源（BV 或本地路径），没有写「无」。\n§取不到清单：每条一行——候选 | 卡在哪一步（会员 / 风控 / 只有搬运 / 页面失效）| 拿到什么就能补。\n不写：搜索过程、长段分析、候选的判定理由（在 review_cands.json 里）。"
+          }
+        ]
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "plan->find",
+      "source": "plan",
+      "target": "find",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "handoff": {
+          "note": "按计划里的角度和排除约束去找；计划里那条假设要在这批候选里检验。"
+        }
+      }
+    },
+    {
+      "id": "find->mark",
+      "source": "find",
+      "target": "mark",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "handoff": {
+          "note": "池子里 round 等于本轮的新行就是原料；证据不足的不要硬标成合格。"
+        }
+      }
+    },
+    {
+      "id": "page->learn",
+      "source": "page",
+      "target": "learn",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "handoff": {
+          "note": "用户这一轮如果给了结论，就按页面里的候选逐条对齐；没给就记零意见，做完本轮。"
+        }
+      }
+    },
+    {
+      "id": "learn->judge",
+      "source": "learn",
+      "target": "judge",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "handoff": {
+          "note": "本轮意见条数、口径版本、下一轮要验证的一条，就是收口要用的全部输入。"
+        }
+      }
+    },
+    {
+      "id": "judge->plan#判定词是 continue",
+      "source": "judge",
+      "target": "plan",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "when": "判定词是 continue",
+        "handoff": {
+          "note": "带着判定记录里的下一轮建议回到选靶；本轮候选不足就换角度，别重复同一批。"
+        }
+      }
+    },
+    {
+      "id": "judge->wrap#判定词是 stop",
+      "source": "judge",
+      "target": "wrap",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "when": "判定词是 stop",
+        "handoff": {
+          "note": "按判定记录写的原因收尾：用户叫停就交代到哪了；素材枯竭就写清已经试过什么。"
+        }
+      }
+    },
+    {
+      "id": "res-口径-criteria->plan",
+      "source": "res-口径-criteria",
+      "target": "plan",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-口径-criteria->find",
+      "source": "res-口径-criteria",
+      "target": "find",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-口径-criteria->mark",
+      "source": "res-口径-criteria",
+      "target": "mark",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-口径-criteria->learn",
+      "source": "res-口径-criteria",
+      "target": "learn",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-口径-criteria->wrap",
+      "source": "res-口径-criteria",
+      "target": "wrap",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-判例库-cases->mark",
+      "source": "res-判例库-cases",
+      "target": "mark",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-判例库-cases->learn",
+      "source": "res-判例库-cases",
+      "target": "learn",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-候选池->find",
+      "source": "res-候选池",
+      "target": "find",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-候选池->mark",
+      "source": "res-候选池",
+      "target": "mark",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-候选池->judge",
+      "source": "res-候选池",
+      "target": "judge",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-已判标记->mark",
+      "source": "res-已判标记",
+      "target": "mark",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-本批判定->page",
+      "source": "res-本批判定",
+      "target": "page",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-本批判定->learn",
+      "source": "res-本批判定",
+      "target": "learn",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-本批判定->judge",
+      "source": "res-本批判定",
+      "target": "judge",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-本轮计划->find",
+      "source": "res-本轮计划",
+      "target": "find",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-学习记录->judge",
+      "source": "res-学习记录",
+      "target": "judge",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-轮次台账->plan",
+      "source": "res-轮次台账",
+      "target": "plan",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-轮次台账->page",
+      "source": "res-轮次台账",
+      "target": "page",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-轮次台账->learn",
+      "source": "res-轮次台账",
+      "target": "learn",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-轮次台账->judge",
+      "source": "res-轮次台账",
+      "target": "judge",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-轮次台账->wrap",
+      "source": "res-轮次台账",
+      "target": "wrap",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-rounds->wrap",
+      "source": "res-rounds",
+      "target": "wrap",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-工具目录->find",
+      "source": "res-工具目录",
+      "target": "find",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-工具目录->page",
+      "source": "res-工具目录",
+      "target": "page",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_entries->plan",
+      "source": "input_entries",
+      "target": "plan",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_batch->mark",
+      "source": "input_batch",
+      "target": "mark",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "plan->res-本轮计划",
+      "source": "plan",
+      "target": "res-本轮计划",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "find->res-候选池",
+      "source": "find",
+      "target": "res-候选池",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "mark->res-本批判定",
+      "source": "mark",
+      "target": "res-本批判定",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "mark->res-已判标记",
+      "source": "mark",
+      "target": "res-已判标记",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "page->res-rounds",
+      "source": "page",
+      "target": "res-rounds",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "learn->res-口径-criteria",
+      "source": "learn",
+      "target": "res-口径-criteria",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "learn->res-判例库-cases",
+      "source": "learn",
+      "target": "res-判例库-cases",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "learn->res-学习记录",
+      "source": "learn",
+      "target": "res-学习记录",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "judge->res-轮次台账",
+      "source": "judge",
+      "target": "res-轮次台账",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "judge->res-判定记录",
+      "source": "judge",
+      "target": "res-判定记录",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "judge->res-dashboard",
+      "source": "judge",
+      "target": "res-dashboard",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "wrap->res-交接",
+      "source": "wrap",
+      "target": "res-交接",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-已判标记->learn",
+      "source": "res-已判标记",
+      "target": "learn",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-判定记录->wrap",
+      "source": "res-判定记录",
+      "target": "wrap",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-dashboard->wrap",
+      "source": "res-dashboard",
+      "target": "wrap",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-本轮计划->mark",
+      "source": "res-本轮计划",
+      "target": "mark",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_entries->seed",
+      "source": "input_entries",
+      "target": "seed",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_standard->seed",
+      "source": "input_standard",
+      "target": "seed",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "seed->res-口径-criteria",
+      "source": "seed",
+      "target": "res-口径-criteria",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-学习记录->plan",
+      "source": "res-学习记录",
+      "target": "plan",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-判定记录->plan",
+      "source": "res-判定记录",
+      "target": "plan",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "calib->res-samples",
+      "source": "calib",
+      "target": "res-samples",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "audit->res-audit",
+      "source": "audit",
+      "target": "res-audit",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "seed->calib",
+      "source": "seed",
+      "target": "calib",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "handoff": {
+          "note": "v0 刚写好；按 §大路货 和 §出挑点 去试找，先验证它们站不站得住。"
+        }
+      }
+    },
+    {
+      "id": "calib->audit",
+      "source": "calib",
+      "target": "audit",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "handoff": false
+      }
+    },
+    {
+      "id": "audit->calib#fail",
+      "source": "audit",
+      "target": "calib",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "when": "fail",
+        "handoff": {
+          "note": "逐条处理审查意见里的问题；没点到的规则不要动。"
+        }
+      }
+    },
+    {
+      "id": "audit->plan#pass",
+      "source": "audit",
+      "target": "plan",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "when": "pass",
+        "handoff": {
+          "note": "口径定稿。用户输入选了「要，定稿后停下等我确认」时：先把运行状态整体改成 waiting，note 写「口径待确认：<criteria.md 绝对路径>」，把 criteria.md 的 §大路货、§出挑点、词条卡贴给用户，停下等回复；用户提了修改意见，就照意见改 criteria.md（§变更记录 加一行，依据写「用户确认」），再进 plan。选了「不用」就直接进 plan。"
+        }
+      }
+    },
+    {
+      "id": "res-samples->audit",
+      "source": "res-samples",
+      "target": "audit",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-audit->calib",
+      "source": "res-audit",
+      "target": "calib",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-口径-criteria->calib",
+      "source": "res-口径-criteria",
+      "target": "calib",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "calib->res-口径-criteria",
+      "source": "calib",
+      "target": "res-口径-criteria",
+      "sourceHandle": null,
+      "targetHandle": null,
+      "data": {
+        "update": true
+      }
+    },
+    {
+      "id": "res-口径-criteria->audit",
+      "source": "res-口径-criteria",
+      "target": "audit",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-工具目录->calib",
+      "source": "res-工具目录",
+      "target": "calib",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "input_confirm->audit",
+      "source": "input_confirm",
+      "target": "audit",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-口径->learn",
+      "source": "res-口径",
+      "target": "learn",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "probe->res-sources",
+      "source": "probe",
+      "target": "res-sources",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "mark->probe",
+      "source": "mark",
+      "target": "probe",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "probe->page",
+      "source": "probe",
+      "target": "page",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-sources->page",
+      "source": "res-sources",
+      "target": "page",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-sources->wrap",
+      "source": "res-sources",
+      "target": "wrap",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-电影->find",
+      "source": "res-电影",
+      "target": "find",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-电影->probe",
+      "source": "res-电影",
+      "target": "probe",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-口径->mark",
+      "source": "res-口径",
+      "target": "mark",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-口径->plan",
+      "source": "res-口径",
+      "target": "plan",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-本批判定->probe",
+      "source": "res-本批判定",
+      "target": "probe",
+      "sourceHandle": null,
+      "targetHandle": null
+    },
+    {
+      "id": "res-工具目录->probe",
+      "source": "res-工具目录",
+      "target": "probe",
+      "sourceHandle": null,
+      "targetHandle": null
+    }
+  ],
+  "viewport": {
+    "x": 0,
+    "y": 0,
+    "zoom": 1
+  },
+  "settings": {
+    "runState": true
+  }
+}
